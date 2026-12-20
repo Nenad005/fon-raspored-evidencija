@@ -12,7 +12,7 @@ export type Options = {
   subjects: Subject[];
   groups: { code: string; year: number; program: string; module: string | null }[];
   students: (Person & { username: string; group_code: string | null; program?: string | null;
-    year_groups?: { academic_year: string; study_year: number; group_code: string }[] })[];
+    groups?: { academic_year: string; group_code: string }[] })[];
   moderators: (Person & { department: string | null })[];
   assignments: { user_id: number; subject_id: number; name: string; first_name: string; last_name: string }[];
 };

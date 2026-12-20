@@ -36,7 +36,8 @@ export default function Page() {
     </div>
     {profile.data && <div className="flex items-center justify-center gap-2 text-sm text-muted">
       <CalendarDays size={18} /> Moj raspored <span className="mx-1 h-px w-3 bg-border" /> <Users size={18} />
-      {profile.data.group_code ?? "Grupa nije dodeljena"}
+      {profile.data.groups?.filter((group) => group.academic_year === winter.year).map((group) => group.group_code).join(", ")
+        || profile.data.group_code || "Grupa nije dodeljena"}
     </div>}
     <div className="grid justify-items-center gap-4">
       <WeekFilters from={date || from} change={setDate} />

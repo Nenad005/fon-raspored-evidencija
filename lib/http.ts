@@ -37,7 +37,7 @@ export type User = {
   role: Role; group_code: string | null; department: string | null;
   can_organize?: boolean;
   program?: string | null;
-  year_groups?: { academic_year: string; study_year: number; group_code: string }[];
+  groups?: { academic_year: string; group_code: string }[];
 };
 
 export class HttpError extends Error {

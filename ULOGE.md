@@ -47,8 +47,11 @@ postojeće naloge sa zajedničkim lozinkama po ulozi (`admin`, `moderator`,
 `student`) i uvozi nastavničke naloge i predložena predmetna ovlašćenja iz
 lokalnog CSV-a. Neodređen predlog tretira kao asistenta. Dodela je ograničena
 na predmet i godinu iz izvora; `SEED_ASSIGNMENTS_REPORT` omogućava korišćenje
-pregledanog izveštaja. Masovni uvoz studenata čeka dopunu
-podataka za pouzdano određivanje grupe. Ovaj režim nije za javni server.
+pregledanog izveštaja. Uvozi i sve studente sa upisima; za svaki predmet i tip
+nastave student dobija FON grupu iz rasporeda tog predmeta: jednu grupu po
+godini (zvanični raspon prezimena, a za modulske godine ravnomernu podelu po
+prezimenu), koja se koristi na svim predmetima te godine koji je imaju. Prazan smer u
+CSV-u znači MiO. Ovaj režim nije za javni server.
 `npm run db:reactivate -- KORISNICKO_IME` vraća samo izabrani nalog na prvi
 pristup i odjavljuje samo njegove sesije.
 
@@ -202,7 +205,7 @@ Otvorene stranice statistike i studentske istorije osvežavaju podatke svakih pe
 
 Administrator zadržava:
 
-- promenu grupe postojećeg studenta, uz proveru godine, programa i modula;
+- promenu grupe postojećeg studenta, samo na predmetima čiji raspored ima novu grupu;
 - nedeljni raspored po grupi ili studentu;
 - zakazivanje, izmenu i otkazivanje pojedinačnih budućih časova;
 - pregled evidencije i link „Vodi evidenciju“ ka zajedničkom detalju časa;

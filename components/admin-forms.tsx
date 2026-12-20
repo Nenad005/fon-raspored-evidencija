@@ -73,11 +73,11 @@ export function AdministrationForms({ options, refresh }: { options: Options; re
   const [studentId, setStudentId] = useState(String(options.students[0]?.id ?? ""));
   const [year, setYear] = useState(academicYear(localDate()));
   const student = options.students.find((item) => String(item.id) === studentId);
-  const yearGroups = student?.year_groups?.filter((group) => group.academic_year === year) ?? [];
+  const studentGroups = student?.groups?.filter((group) => group.academic_year === year) ?? [];
   const currentGroup = options.groups.find((group) => group.code === student?.group_code);
-  const availableGroups = options.groups.filter((group) => !group.module && (yearGroups.length
-    ? yearGroups.some((entry) => entry.study_year === group.year) && (!student?.program || group.program === student.program)
-    : !student?.year_groups?.length && (!currentGroup || (group.year === currentGroup.year && group.program === currentGroup.program))));
+  const availableGroups = options.groups.filter((group) => studentGroups.length
+    ? (!student?.program || group.program === student.program) && !studentGroups.some((entry) => entry.group_code === group.code)
+    : !student?.groups?.length && !group.module && (!currentGroup || (group.year === currentGroup.year && group.program === currentGroup.program)));
   return <Card title="Studenti">
     <details><summary>Promeni grupu studentu</summary>
       <form className="flex flex-wrap items-end gap-2 py-2.5" onSubmit={async (event) => {
@@ -96,8 +96,8 @@ export function AdministrationForms({ options, refresh }: { options: Options; re
           <option key={group.code}>{group.code}</option>)}</Select>
         <Button disabled={busy || !options.students.length || !availableGroups.length}>Premesti</Button>
       </form>
-      {!!yearGroups.length && <p className="text-sm">Trenutne grupe: {yearGroups.map((group) => `${group.study_year}. godina: ${group.group_code}`).join(" · ")}.
-        Menja se samo izabrana godina predmeta.</p>}
+      {!!studentGroups.length && <p className="text-sm">Trenutne grupe: {studentGroups.map((group) => group.group_code).join(", ")}.
+        Menjaju se samo predmeti čiji raspored ima novu grupu.</p>}
     </details>
     <Feedback error={error} message={message} />
   </Card>;

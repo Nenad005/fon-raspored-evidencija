@@ -5,11 +5,12 @@ import { api, body, currentUser, requireUser } from "../../../lib/http";
 export const GET = api(async (request) => {
   const user = await (request.nextUrl.searchParams.has("optional") ? currentUser(request) : requireUser(request));
   if (!user) return null;
-  const groups = user.role === "student" ? await prisma.studentYearGroup.findMany({
-    where: { student_id: user.id }, select: { academic_year: true, study_year: true, group_code: true },
-    orderBy: [{ academic_year: "desc" }, { study_year: "asc" }],
-  }) : [];
-  return { ...user, year_groups: groups, can_organize: user.role === "admin" || (user.role === "moderator" &&
+  const groups = user.role === "student" ? (await prisma.enrollmentGroup.findMany({
+    where: { student_id: user.id }, select: { academic_year: true, group_code: true },
+    distinct: ["academic_year", "group_code"],
+  })).sort((a, b) => b.academic_year.localeCompare(a.academic_year) ||
+    a.group_code.localeCompare(b.group_code, "sr", { numeric: true })) : [];
+  return { ...user, groups, can_organize: user.role === "admin" || (user.role === "moderator" &&
     Boolean(await prisma.teachingAssignment.findFirst({ where: { user_id: user.id, profesor: true } }))) };
 });
 export const PATCH = api(async (request) => {

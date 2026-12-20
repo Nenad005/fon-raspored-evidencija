@@ -2,11 +2,15 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { db, all, get, run } from "./db.ts";
 import { databasePath } from "./database-path.ts";
-import { balancedListeningRanges, listeningGroupFor, type ListeningRange } from "./listening-groups.ts";
+import { matchingGroups, surnameKey } from "./groups.ts";
 import { seedCsv, type readSeedStudents } from "./seed-data.ts";
+import { readSnapshot } from "./snapshot.ts";
 
 type Program = "ISiT" | "MiO";
 type Student = { id: number; username: string; last_name: string; program: Program | null };
+type Course = Student & { subject_id: number; study_year: number };
+const collator = new Intl.Collator("sr-Cyrl");
+const byCode = (a: string, b: string) => a.localeCompare(b, "sr", { numeric: true });
 
 // Called inside the demo seeder's transaction. Never changes a past attendance snapshot.
 export function seedStudents(data: ReturnType<typeof readSeedStudents>, credential: string, year: string) {
@@ -52,8 +56,7 @@ export function seedStudents(data: ReturnType<typeof readSeedStudents>, credenti
     const values = mapping.get(key) ?? new Set<number>();
     values.add(item.study_year); mapping.set(key, values);
   }
-  const cohorts = new Map<string, Map<number, Student>>();
-  const resolved: (Student & { subject_id: number; study_year: number })[] = [];
+  const resolved: Course[] = [];
   const unresolved: Record<string, unknown>[] = [];
   for (const item of current) {
     const options = item.program ? [...mapping.get(`${item.subject_id}:${item.program}`) ?? []] : [];
@@ -62,75 +65,70 @@ export function seedStudents(data: ReturnType<typeof readSeedStudents>, credenti
         razlog: !item.program ? "Nedostaje smer u CSV-u" : options.length ? "Više mogućih godina predmeta" : "Nema godine predmeta u nastavnom planu za smer" });
       continue;
     }
-    const studyYear = options[0];
-    const key = `${studyYear}:${item.program}`;
-    const members = cohorts.get(key) ?? new Map<number, Student>();
-    members.set(item.id, item); cohorts.set(key, members);
-    resolved.push({ ...item, study_year: studyYear });
+    resolved.push({ ...item, study_year: options[0] });
+  }
+
+  // A student gets only groups that the subject's FON timetable already lists for that class type.
+  const offered = new Map<string, { code: string; year: number; program: string }[]>();
+  for (const row of all<{ subject_id: number; kind: string; code: string; year: number; program: string }>(`SELECT DISTINCT
+    c.subject_id, c.kind, g.code, g.year, g.program FROM classes c JOIN class_groups cg ON cg.class_id = c.id
+    JOIN groups g ON g.code = cg.group_code WHERE c.academic_year = ? AND c.cancelled = 0`, year)) {
+    const key = `${row.subject_id}:${row.kind}`;
+    offered.set(key, [...offered.get(key) ?? [], row]);
+  }
+  const ranges = readSnapshot().groups;
+  const assign = (item: Course, kind: string, group: string) => run(`INSERT OR IGNORE INTO enrollment_groups
+    VALUES (?, ?, ?, ?, ?)`, item.id, item.subject_id, year, kind, group);
+  const bySurname = (a: Student, b: Student) =>
+    collator.compare(surnameKey(a.last_name), surnameKey(b.last_name)) || a.username.localeCompare(b.username);
+  const spread = <T>(members: T[], groups: string[], put: (member: T, group: string) => void) =>
+    members.forEach((member, index) => put(member, groups[Math.floor(index * groups.length / members.length)]));
+
+  // Each student gets one home group per study year: the official FON surname range, or for module
+  // years (no known members) an equal surname split of everyone in that year and program.
+  const yearGroups = new Map<string, Set<string>>();
+  for (const rows of offered.values()) for (const group of rows) {
+    const key = `${group.year}:${group.program}`;
+    yearGroups.set(key, (yearGroups.get(key) ?? new Set()).add(group.code));
+  }
+  const home = new Map<string, string>();
+  const cohorts = new Map<string, Map<number, Student>>();
+  for (const item of resolved) {
+    const key = `${item.study_year}:${item.program}`;
+    const codes = yearGroups.get(key);
+    if (!codes || home.has(`${item.id}:${key}`)) continue;
+    const official = matchingGroups(ranges, item.study_year, item.program!, item.program!, item.last_name).filter((code) => codes.has(code));
+    if (official.length === 1) { home.set(`${item.id}:${key}`, official[0]); continue; }
+    cohorts.set(key, (cohorts.get(key) ?? new Map()).set(item.id, item));
   }
   for (const [key, members] of cohorts) {
-    const [studyYearText, programText] = key.split(":");
-    const studyYear = Number(studyYearText), program = programText as Program;
-    let ranges = all<ListeningRange>(`SELECT group_code, lower_prefix, upper_prefix FROM listening_group_ranges
-      WHERE academic_year = ? AND study_year = ? AND program = ? ORDER BY group_code`, year, studyYear, program);
-    if (!ranges.length) {
-      ranges = balancedListeningRanges([...members.values()].map((student) => student.last_name), studyYear, program);
-      for (const range of ranges) {
-        const group = get<{ year: number; program: string; module: string | null }>("SELECT year, program, module FROM groups WHERE code = ?", range.group_code);
-        if (group && (group.year !== studyYear || group.program !== program || group.module !== null)) {
-          throw new Error(`Oznaka ${range.group_code} već pripada drugoj vrsti grupe.`);
-        }
-        run("INSERT OR IGNORE INTO groups (code, year, program, module) VALUES (?, ?, ?, NULL)", range.group_code, studyYear, program);
-        run("INSERT INTO listening_group_ranges VALUES (?, ?, ?, ?, ?, ?)",
-          year, studyYear, program, range.group_code, range.lower_prefix, range.upper_prefix);
-      }
-    }
-    for (const student of members.values()) {
-      const group = listeningGroupFor(student.last_name, ranges);
-      if (!group) throw new Error(`Nema opsega prezimena za ${student.username}.`);
-      run("INSERT OR IGNORE INTO student_year_groups VALUES (?, ?, ?, ?)", student.id, year, studyYear, group);
-    }
+    spread([...members.values()].sort(bySurname), [...yearGroups.get(key)!].sort(byCode), (student, group) => home.set(`${student.id}:${key}`, group));
   }
-  const assigned = all<{ student_id: number; study_year: number; group_code: string }>(
-    "SELECT student_id, study_year, group_code FROM student_year_groups WHERE academic_year = ?", year);
-  const groupByYear = new Map(assigned.map((row) => [`${row.student_id}:${row.study_year}`, row.group_code]));
-  for (const item of resolved) {
-    const group = groupByYear.get(`${item.id}:${item.study_year}`)!;
-    for (const kind of ["P", "V"]) run(`INSERT INTO enrollment_groups VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(student_id, subject_id, academic_year, kind) DO UPDATE SET group_code = excluded.group_code`,
-    item.id, item.subject_id, year, kind, group);
+
+  const split = new Map<string, { kind: string; groups: string[]; students: Course[] }>();
+  for (const item of resolved) for (const kind of ["P", "V"]) {
+    const listed = offered.get(`${item.subject_id}:${kind}`) ?? [];
+    const own = listed.filter((group) => group.program === item.program && group.year === item.study_year);
+    const program = listed.filter((group) => group.program === item.program);
+    const groups = [...new Set((own.length ? own : program.length ? program : listed).map((group) => group.code))].sort(byCode);
+    if (!groups.length) continue;
+    const mine = home.get(`${item.id}:${item.study_year}:${item.program}`);
+    if (mine && groups.includes(mine)) { assign(item, kind, mine); continue; }
+    // The subject does not list the student's home group: split such students across its groups.
+    const key = `${item.subject_id}:${kind}:${groups.join(",")}`;
+    const bucket = split.get(key) ?? { kind, groups, students: [] };
+    bucket.students.push(item); split.set(key, bucket);
   }
-  for (const student of imported) {
-    const main = assigned.filter((row) => row.student_id === student.id).sort((a, b) => b.study_year - a.study_year)[0];
-    if (main) run("UPDATE users SET group_code = ? WHERE id = ?", main.group_code, student.id);
+  for (const { kind, groups, students: members } of split.values()) {
+    spread(members.sort(bySurname), groups, (item, group) => assign(item, kind, group));
   }
-  // Attach module-free cohorts to one existing two-hour block per subject/type.
-  // Add memberships only to future instances; original groups and historical instances remain intact.
-  const courseCohorts = new Map<string, typeof resolved[number]>();
-  for (const row of resolved) courseCohorts.set(`${row.subject_id}:${row.study_year}:${row.program}`, row);
-  for (const row of courseCohorts.values()) {
-    const codes = all<{ group_code: string }>(`SELECT group_code FROM listening_group_ranges
-      WHERE academic_year = ? AND study_year = ? AND program = ? ORDER BY group_code`, year, row.study_year, row.program!);
-    for (const kind of ["P", "V"]) {
-      const slots = all<{ id: number }>(`SELECT DISTINCT w.id FROM weekly_slots w
-        JOIN weekly_slot_groups wg ON wg.slot_id = w.id JOIN groups g ON g.code = wg.group_code
-        WHERE w.subject_id = ? AND w.academic_year = ? AND w.kind = ? AND w.active = 1
-          AND g.program = ? AND g.year = ? AND g.code NOT LIKE 'G%'
-          AND EXISTS (SELECT 1 FROM classes c WHERE c.weekly_slot_id = w.id AND c.start_at > ? AND c.cancelled = 0)
-        ORDER BY w.weekday, w.start_time, w.room, w.id`, row.subject_id, year, kind, row.program!, row.study_year, now);
-      if (!slots.length) continue;
-      for (const [index, code] of codes.entries()) {
-        if (get(`SELECT 1 FROM class_groups cg JOIN classes c ON c.id = cg.class_id
-          WHERE cg.group_code = ? AND c.subject_id = ? AND c.academic_year = ? AND c.kind = ? AND c.start_at > ? LIMIT 1`,
-        code.group_code, row.subject_id, year, kind, now)) continue;
-        const slot = slots[index % slots.length];
-        run("INSERT OR IGNORE INTO weekly_slot_groups VALUES (?, ?)", slot.id, code.group_code);
-        run(`INSERT OR IGNORE INTO class_groups (class_id, group_code)
-          SELECT id, ? FROM classes WHERE weekly_slot_id = ? AND start_at > ? AND cancelled = 0`,
-        code.group_code, slot.id, now);
-      }
-    }
+  // The profile label shows the home group of the highest study year.
+  const label = new Map<number, { year: number; group: string }>();
+  for (const [key, group] of home) {
+    const [id, studyYear] = key.split(":").map(Number);
+    if ((label.get(id)?.year ?? 0) < studyYear) label.set(id, { year: studyYear, group });
   }
+  for (const [id, { group }] of label) run("UPDATE users SET group_code = ? WHERE id = ?", group, id);
   // Refresh only empty future snapshots; do not discard present/absent statuses or audit history.
   run(`DELETE FROM attendance WHERE student_id IN (SELECT id FROM seed_student_ids)
     AND status IS NULL AND class_id IN (SELECT id FROM classes WHERE academic_year = ? AND start_at > ?)
@@ -138,9 +136,10 @@ export function seedStudents(data: ReturnType<typeof readSeedStudents>, credenti
   run(`INSERT OR IGNORE INTO attendance (class_id, student_id, tracked, group_code)
     SELECT cm.class_id, cm.student_id, 1, cm.group_code FROM class_members cm JOIN seed_student_ids i ON i.id = cm.student_id
     JOIN classes c ON c.id = cm.class_id WHERE c.academic_year = ? AND cm.start_at > ?`, year, now);
+  const groups = get<{ n: number }>(`SELECT count(*) AS n FROM enrollment_groups eg JOIN seed_student_ids i ON i.id = eg.student_id
+    WHERE eg.academic_year = ?`, year)!.n;
   db.exec("DROP TABLE seed_student_ids");
-  return { created, total: imported.length, enrollmentRows: data.enrollments.length,
-    groups: assigned.filter((row) => imported.some((student) => student.id === row.student_id)).length, unresolved };
+  return { created, total: imported.length, enrollmentRows: data.enrollments.length, groups, unresolved };
 }
 
 export function writeStudentSeedReport(rows: Record<string, unknown>[]) {

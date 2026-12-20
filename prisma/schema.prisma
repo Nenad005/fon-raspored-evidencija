@@ -25,8 +25,6 @@ model StudyGroup {
   classes     ClassGroup[]
   attendance  Attendance[]
   enrollments EnrollmentGroup[]
-  yearGroups StudentYearGroup[]
-  ranges ListeningGroupRange[]
 
   @@map("groups")
 }
@@ -53,7 +51,6 @@ model User {
   assignments TeachingAssignment[]
   teaching    ClassSession[] @relation("ClassTeacher")
   slots       WeeklySlot[]
-  yearGroups  StudentYearGroup[]
 
   @@map("users")
 }
@@ -93,31 +90,6 @@ model SubjectStudyYear {
 
   @@id([subject_id, program, study_year])
   @@map("subject_study_years")
-}
-
-model StudentYearGroup {
-  student_id Int
-  academic_year String
-  study_year Int
-  group_code String
-  student User @relation(fields: [student_id], references: [id])
-  group StudyGroup @relation(fields: [group_code], references: [code])
-
-  @@id([student_id, academic_year, study_year])
-  @@map("student_year_groups")
-}
-
-model ListeningGroupRange {
-  academic_year String
-  study_year Int
-  program String
-  group_code String
-  lower_prefix String
-  upper_prefix String?
-  group StudyGroup @relation(fields: [group_code], references: [code])
-
-  @@id([academic_year, study_year, program, group_code])
-  @@map("listening_group_ranges")
 }
 
 model Enrollment {

@@ -6,20 +6,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { compareSync } from "bcryptjs";
-import { balancedListeningRanges, listeningGroupFor } from "../lib/listening-groups.ts";
 import { winter } from "../lib/dates.ts";
 
-test("rasponi su približno uravnoteženi, bez razdvajanja istog početnog slova", () => {
-  const surnames = [...Array(100).fill("Aleksić"), ...Array(100).fill("Marković"), ...Array(100).fill("Petrović")];
-  const ranges = balancedListeningRanges(surnames, 2, "ISiT");
-  assert.equal(ranges.length, 3);
-  assert.equal(new Set(surnames.map((surname) => listeningGroupFor(surname, ranges))).size, 3);
-  assert.equal(listeningGroupFor("Марковић", ranges), listeningGroupFor("Marković", ranges));
-  assert.equal(listeningGroupFor("Милошевић", ranges), listeningGroupFor("Marković", ranges));
-  assert.equal(balancedListeningRanges(Array(400).fill("Marković"), 3, "MiO").length, 1);
-});
-
-test("student dobija grupe po godinama predmeta, bez modula i bez menjanja istorije", { timeout: 60_000 }, () => {
+test("studenti dobijaju samo FON grupe iz rasporeda predmeta, bez menjanja istorije", { timeout: 60_000 }, () => {
   const directory = mkdtempSync(join(tmpdir(), "fon-student-groups-"));
   const data = join(directory, "data");
   mkdirSync(data);
@@ -33,62 +22,70 @@ test("student dobija grupe po godinama predmeta, bez modula i bez menjanja istor
 FIRST,Ekonomija
 SECOND,Teorija verovatnoće
 THIRD,Projektovanje softvera
+FOURTH,Internet tehnologije
+ELECTIVE,E-obrazovanje
 `);
   writeFileSync(join(data, "nastavni_plan.csv"), `program,godina_studija,sifra_predmeta,modul
 ISiT,1,FIRST,
 MiO,1,FIRST,
 ISiT,2,SECOND,NE KORISTITI
 ISiT,3,THIRD,NE KORISTITI
+ISiT,4,FOURTH,NE KORISTITI
+ISiT,4,ELECTIVE,NE KORISTITI
 `);
+  const courses = ["FIRST", "SECOND", "THIRD", "FOURTH", "ELECTIVE"];
   const enrollments: string[] = [];
-  for (let index = 1; index <= 201; index += 1) for (const course of ["FIRST", "SECOND", "THIRD"]) {
+  for (let index = 1; index <= 201; index += 1) for (const course of courses) {
     enrollments.push(`2024/${String(index).padStart(4, "0")},${course},${winter.year},Test upis`);
   }
-  for (const course of ["FIRST", "SECOND", "THIRD"]) enrollments.push(`2024/9999,${course},${winter.year},Test upis`);
+  for (const course of courses.slice(0, 4)) enrollments.push(`2024/9999,${course},${winter.year},Test upis`);
   enrollments.push("2020/0001,FIRST,2025/26,Istorijski upis", `2024/0000,FIRST,${winter.year},Test upis`);
   writeFileSync(join(data, "upisani_predmeti.csv"), "broj_indeksa,sifra_predmeta,skolska_godina,izvor\n" + enrollments.join("\n") + "\n");
   const env = { ...process.env, APP_DB: join(directory, "test.sqlite"), SEED_DATA_DIR: data,
     SEED_ACADEMIC_YEAR: winter.year, SEED_ASSIGNMENTS_REPORT: "" };
-  const seed = (...args: string[]) => execFileSync(process.execPath, ["scripts/seed.ts", ...args], { env, stdio: "pipe" });
+  const seed = () => execFileSync(process.execPath, ["scripts/seed.ts", "--test-passwords"], { env, stdio: "pipe" });
   let db: DatabaseSync | undefined;
   try {
     seed();
     db = new DatabaseSync(env.APP_DB);
-    const courses = ["Ekonomija", "Teorija verovatnoće", "Projektovanje softvera"];
-    for (const [index, name] of courses.entries()) {
-      const subject = Number(db.prepare("SELECT id FROM subjects WHERE name = ?").get(name)?.id);
-      db.prepare("UPDATE weekly_slots SET active = 0 WHERE subject_id = ?").run(subject);
-      for (const [kindIndex, kind] of ["P", "V"].entries()) {
-        const code = ["A1", "B1", "C1"][index];
-        const slot = Number(db.prepare(`INSERT INTO weekly_slots
-          (subject_id, academic_year, kind, weekday, start_time, duration, room, date_from, date_to)
-          VALUES (?, ?, ?, 1, '10:15', 105, 'Test', ?, ?) RETURNING id`).get(subject, winter.year, kind, winter.from, winter.to)?.id);
-        db.prepare("INSERT INTO weekly_slot_groups VALUES (?, ?)").run(slot, code);
-        const start = Date.now() + (2 + index * 2) * 86_400_000 + kindIndex * 3_600_000;
-        const session = Number(db.prepare(`INSERT INTO classes (subject_id, academic_year, kind, date, start_at, end_at, room, weekly_slot_id)
-          VALUES (?, ?, ?, '2026-12-23', ?, ?, 'Test', ?) RETURNING id`).get(subject, winter.year, kind, start, start + 6_300_000, slot)?.id);
-        db.prepare("INSERT INTO class_groups VALUES (?, ?)").run(session, code);
-      }
-    }
-    seed("--test-passwords");
+    const groupsOf = (username: string) => Object.fromEntries(db!.prepare(`SELECT s.name || ' ' || eg.kind AS course, eg.group_code
+      FROM enrollment_groups eg JOIN users u ON u.id = eg.student_id JOIN subjects s ON s.id = eg.subject_id
+      WHERE u.username = ? ORDER BY course`).all(username).map((row) => [row.course, row.group_code]));
     assert.equal(db.prepare("SELECT count(*) AS n FROM users WHERE role = 'student'").get()?.n, 205);
+    // Non-module years use FON surname ranges; the 4th-year module groups are split evenly in surname order.
+    assert.deepEqual(groupsOf("2024/0001"), {
+      "E-obrazovanje P": "D6", "E-obrazovanje V": "D6", "Ekonomija P": "A1", "Ekonomija V": "A1", "Internet tehnologije P": "D1", "Internet tehnologije V": "D1",
+      "Projektovanje softvera P": "C1", "Projektovanje softvera V": "C1", "Teorija verovatnoće P": "B1", "Teorija verovatnoće V": "B1",
+    });
+    assert.deepEqual(groupsOf("2024/0201"), {
+      "E-obrazovanje P": "D7", "E-obrazovanje V": "D7", "Ekonomija P": "A5", "Ekonomija V": "A5", "Internet tehnologije P": "D10", "Internet tehnologije V": "D10",
+      "Projektovanje softvera P": "C4", "Projektovanje softvera V": "C4", "Teorija verovatnoće P": "B5", "Teorija verovatnoće V": "B5",
+    });
+    const sizes = db.prepare(`SELECT eg.group_code, count(*) AS n FROM enrollment_groups eg JOIN subjects s ON s.id = eg.subject_id
+      WHERE s.name = 'Internet tehnologije' AND eg.kind = 'V' GROUP BY eg.group_code`).all().map((row) => Number(row.n));
+    assert.equal(sizes.length, 10);
+    assert.equal(sizes.reduce((sum, n) => sum + n, 0), 201);
+    assert(Math.max(...sizes) - Math.min(...sizes) <= 1);
+    // Module years keep one home group on every subject that lists it; the rest are split across the subject's groups.
+    const homes = db.prepare(`SELECT it.group_code AS home, el.group_code AS elective FROM enrollment_groups it
+      JOIN enrollment_groups el ON el.student_id = it.student_id AND el.kind = it.kind
+      WHERE it.subject_id = (SELECT id FROM subjects WHERE name = 'Internet tehnologije')
+        AND el.subject_id = (SELECT id FROM subjects WHERE name = 'E-obrazovanje')`).all();
+    assert.equal(homes.length, 402);
+    for (const row of homes) {
+      assert(["D6", "D7"].includes(String(row.elective)));
+      if (["D6", "D7"].includes(String(row.home))) assert.equal(row.elective, row.home);
+    }
     const student = Number(db.prepare("SELECT id FROM users WHERE username = '2024/0001'").get()?.id);
-    const assigned = db.prepare("SELECT study_year, group_code FROM student_year_groups WHERE student_id = ? ORDER BY study_year").all(student);
-    assert.deepEqual(assigned.map((row) => row.study_year), [1, 2, 3]);
-    assert.deepEqual(assigned.map((row) => row.group_code), ["G1I1", "G2I1", "G3I1"]);
-    assert.equal(db.prepare("SELECT group_code FROM users WHERE id = ?").get(student)?.group_code, "G3I1");
-    assert.equal(db.prepare("SELECT count(*) AS n FROM enrollment_groups WHERE student_id = ?").get(student)?.n, 6);
-    assert.equal(db.prepare("SELECT count(*) AS n FROM attendance WHERE student_id = ?").get(student)?.n, 6);
-    const sizes = db.prepare(`SELECT syg.study_year, syg.group_code, count(*) AS n FROM student_year_groups syg JOIN users u ON u.id = syg.student_id
-      WHERE u.program = 'ISiT' GROUP BY syg.study_year, syg.group_code ORDER BY syg.study_year, syg.group_code`).all();
-    assert.deepEqual(sizes.map((row) => row.n), [100, 101, 100, 101, 100, 101]);
-    assert.equal(db.prepare("SELECT count(*) AS n FROM groups WHERE code LIKE 'G%' AND module IS NOT NULL").get()?.n, 0);
-    assert.equal(db.prepare(`SELECT count(*) AS n FROM student_year_groups g JOIN users u ON u.id = g.student_id
-      WHERE u.username = '2024/9999'`).get()?.n, 0);
-    assert.equal(db.prepare(`SELECT count(*) AS n FROM student_year_groups g JOIN users u ON u.id = g.student_id
-      WHERE u.username = '2020/0001'`).get()?.n, 0);
-    assert.equal(db.prepare(`SELECT g.group_code FROM student_year_groups g JOIN users u ON u.id = g.student_id
-      WHERE u.username = '2024/0000'`).get()?.group_code, "G1M1");
+    assert.equal(db.prepare("SELECT group_code FROM users WHERE id = ?").get(student)?.group_code, "D1");
+    assert.equal(db.prepare(`SELECT count(DISTINCT c.subject_id) AS n FROM class_members m JOIN classes c ON c.id = m.class_id
+      WHERE m.student_id = ?`).get(student)?.n, 5);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM groups WHERE code LIKE 'G%'").get()?.n, 0);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('student_year_groups', 'listening_group_ranges')").get()?.n, 0);
+    assert.equal(db.prepare("SELECT program FROM users WHERE username = '2024/9999'").get()?.program, "MiO");
+    assert.deepEqual(groupsOf("2024/9999"), { "Ekonomija P": "A16", "Ekonomija V": "A16" });
+    assert.deepEqual(groupsOf("2024/0000"), { "Ekonomija P": "A16", "Ekonomija V": "A16" });
+    assert.deepEqual(groupsOf("2020/0001"), {});
     assert.equal(db.prepare(`SELECT count(*) AS n FROM enrollments e JOIN users u ON u.id = e.student_id
       WHERE u.username = '2020/0001' AND e.academic_year = '2025/26'`).get()?.n, 1);
     assert(compareSync("student", String(db.prepare("SELECT credential FROM users WHERE id = ?").get(student)?.credential)));
@@ -100,16 +97,13 @@ ISiT,3,THIRD,NE KORISTITI
       VALUES (?, ?, 'absent', 'present', 'Istorija', (SELECT id FROM users WHERE username = 'moderator'), ?)`).run(old, student, Date.now());
     const history = db.prepare("SELECT * FROM attendance WHERE class_id = ? AND student_id = ?").get(old, student);
     const audit = db.prepare("SELECT * FROM attendance_changes WHERE class_id = ? AND student_id = ?").all(old, student);
-    db.prepare("UPDATE student_year_groups SET group_code = 'G1I2' WHERE student_id = ? AND study_year = 1").run(student);
-    const ranges = db.prepare("SELECT * FROM listening_group_ranges ORDER BY group_code").all();
-    seed("--test-passwords");
+    db.prepare(`UPDATE enrollment_groups SET group_code = 'A2' WHERE student_id = ? AND kind = 'P'
+      AND subject_id = (SELECT id FROM subjects WHERE name = 'Ekonomija')`).run(student);
+    seed();
     assert.deepEqual(db.prepare("SELECT * FROM attendance WHERE class_id = ? AND student_id = ?").get(old, student), history);
     assert.deepEqual(db.prepare("SELECT * FROM attendance_changes WHERE class_id = ? AND student_id = ?").all(old, student), audit);
-    assert.deepEqual(db.prepare("SELECT * FROM listening_group_ranges ORDER BY group_code").all(), ranges);
-    assert.equal(db.prepare("SELECT group_code FROM student_year_groups WHERE student_id = ? AND study_year = 1").get(student)?.group_code, "G1I2");
-    assert.equal(db.prepare(`SELECT group_code FROM enrollment_groups WHERE student_id = ? AND subject_id =
-      (SELECT id FROM subjects WHERE name = 'Ekonomija') AND kind = 'P'`).get(student)?.group_code, "G1I2");
-    assert.equal(db.prepare("SELECT count(*) AS n FROM student_year_groups WHERE student_id = ?").get(student)?.n, 3);
+    assert.equal(groupsOf("2024/0001")["Ekonomija P"], "A2");
+    assert.equal(db.prepare("SELECT count(*) AS n FROM enrollment_groups WHERE student_id = ?").get(student)?.n, 10);
     assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
   } finally {
     db?.close();

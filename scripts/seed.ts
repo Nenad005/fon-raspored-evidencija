@@ -153,7 +153,7 @@ if (testPasswords) {
   console.log(`Predmetne dodele: ${assignments.length}; profesorske: ${assignments.filter((row) => row.profesor).length}; asistentske: ${assignments.filter((row) => !row.profesor).length}.`);
   console.log("Prazan predlog znači asistent. Uvozne dodele su usklađene po predmetu i godini; ostale dodele nisu menjane.");
   console.log(`Studenti iz CSV-a: ${added.students.total}; novokreirani: ${added.students.created}; redovi upisa: ${added.students.enrollmentRows}.`);
-  console.log(`Grupe za ${groupYear}: ${added.students.groups} godišnjih dodela, po godini predmeta, bez modula.`);
+  console.log(`Grupe za ${groupYear}: ${added.students.groups} dodela po predmetu i tipu nastave, samo iz FON rasporeda.`);
   console.log(`Upisi bez jednoznačne grupe: ${added.students.unresolved.length}. Izveštaj: ${writeStudentSeedReport(added.students.unresolved)}`);
   console.log("Test prijava: admin / admin; zaposleni / moderator; studenti / student. Svi nalozi su aktivirani.");
 }

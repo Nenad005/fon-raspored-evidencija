@@ -445,15 +445,9 @@ test("aktivacija, uloge, QR prijava, aktivni časovi i grupna ispravka evidencij
      assert.equal(customSlot.value.saved, true, JSON.stringify(customSlot.value));
      assert.equal((await api("/organization/slots", { method: "DELETE", cookie: admin,
        data: { subjectId: customSubjectId, academicYear: futureYear, id: customSlot.value.id } })).status, 200);
-     // An administrator changes one subject-year group, not the student's other groups or past attendance.
-     database.exec(`INSERT INTO groups VALUES ('G1I1', 1, 'ISiT', NULL), ('G1I2', 1, 'ISiT', NULL),
-       ('G2I1', 2, 'ISiT', NULL), ('G2M1', 2, 'MiO', NULL), ('G3I1', 3, 'ISiT', NULL)`);
-     database.prepare("UPDATE users SET program = 'ISiT', group_code = 'G2I1' WHERE id = ?").run(studentId);
-     database.prepare("INSERT INTO student_year_groups VALUES (?, ?, 1, 'G1I1'), (?, ?, 2, 'G2I1')")
-       .run(studentId, futureYear, studentId, futureYear);
-     database.prepare("INSERT INTO subject_study_years VALUES (?, 'ISiT', 1), (?, 'ISiT', 2)").run(subjectId, other.id);
-     database.prepare("INSERT OR IGNORE INTO enrollments VALUES (?, ?, ?, 'Test druge godine')").run(studentId, other.id, futureYear);
-     for (const [course, groupCode] of [[subjectId, "G1I1"], [other.id, "G2I1"]] as const) for (const kind of ["P", "V"]) {
+     // An administrator moves only subjects whose timetable lists the new group, never past attendance.
+     database.prepare("INSERT OR IGNORE INTO enrollments VALUES (?, ?, ?, 'Test drugog predmeta')").run(studentId, other.id, futureYear);
+     for (const [course, groupCode] of [[subjectId, "C1"], [other.id, "C2"]] as const) for (const kind of ["P", "V"]) {
        database.prepare(`INSERT INTO enrollment_groups VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(student_id, subject_id, academic_year, kind) DO UPDATE SET group_code = excluded.group_code`)
          .run(studentId, course, futureYear, kind, groupCode);
@@ -465,27 +459,27 @@ test("aktivacija, uloge, QR prijava, aktivni časovi i grupna ispravka evidencij
        database.prepare("INSERT INTO class_groups VALUES (?, ?)").run(id, groupCode);
        return id;
      };
-     const firstYearClass = newClass(subjectId, "G1I2", 4);
-     const secondYearClass = newClass(other.id, "G2I1", 5);
-     database.prepare("INSERT INTO attendance (class_id, student_id, tracked, group_code) VALUES (?, ?, 1, 'G2I1')").run(secondYearClass, studentId);
-     const secondYearBefore = database.prepare("SELECT * FROM attendance WHERE class_id = ? AND student_id = ?").get(secondYearClass, studentId);
+     const movedClass = newClass(subjectId, "C3", 4);
+     const otherClass = newClass(other.id, "C2", 5);
+     database.prepare("INSERT INTO attendance (class_id, student_id, tracked, group_code) VALUES (?, ?, 1, 'C2')").run(otherClass, studentId);
+     const otherBefore = database.prepare("SELECT * FROM attendance WHERE class_id = ? AND student_id = ?").get(otherClass, studentId);
      const historicalBeforeMove = database.prepare("SELECT * FROM attendance WHERE class_id = ? ORDER BY student_id").all(classId);
      const move = await api(`/admin/students/${studentId}/group`, {
-       method: "PATCH", cookie: admin, data: { group: "G1I2", academicYear: futureYear },
+       method: "PATCH", cookie: admin, data: { group: "C3", academicYear: futureYear },
      });
      assert.equal(move.status, 200, JSON.stringify(move.value));
-     assert.equal(database.prepare("SELECT group_code FROM student_year_groups WHERE student_id = ? AND study_year = 1").get(studentId)?.group_code, "G1I2");
-     assert.equal(database.prepare("SELECT group_code FROM student_year_groups WHERE student_id = ? AND study_year = 2").get(studentId)?.group_code, "G2I1");
-     assert.equal(database.prepare("SELECT group_code FROM attendance WHERE class_id = ? AND student_id = ?").get(firstYearClass, studentId)?.group_code, "G1I2");
-     assert.deepEqual(database.prepare("SELECT * FROM attendance WHERE class_id = ? AND student_id = ?").get(secondYearClass, studentId), secondYearBefore);
+     const groupOf = (course: number, kind: string) => database.prepare(`SELECT group_code FROM enrollment_groups
+       WHERE student_id = ? AND subject_id = ? AND academic_year = ? AND kind = ?`).get(studentId, course, futureYear, kind)?.group_code;
+     assert.equal(groupOf(subjectId, "V"), "C3");
+     assert.equal(groupOf(other.id, "V"), "C2");
+     assert.equal(database.prepare("SELECT group_code FROM attendance WHERE class_id = ? AND student_id = ?").get(movedClass, studentId)?.group_code, "C3");
+     assert.deepEqual(database.prepare("SELECT * FROM attendance WHERE class_id = ? AND student_id = ?").get(otherClass, studentId), otherBefore);
      assert.deepEqual(database.prepare("SELECT * FROM attendance WHERE class_id = ? ORDER BY student_id").all(classId), historicalBeforeMove);
      assert.equal((await api(`/admin/students/${studentId}/group`, {
-       method: "PATCH", cookie: admin, data: { group: "G2M1", academicYear: futureYear },
+       method: "PATCH", cookie: admin, data: { group: "D1", academicYear: futureYear },
      })).status, 409);
-     assert.equal((await api(`/admin/students/${studentId}/group`, {
-       method: "PATCH", cookie: admin, data: { group: "G3I1", academicYear: futureYear },
-     })).status, 409);
-     assert.equal((await api("/me", { cookie: student })).value.year_groups.length, 2);
+     const ownGroups = (await api("/me", { cookie: student })).value.groups;
+     assert(ownGroups.some((group: { academic_year: string; group_code: string }) => group.academic_year === futureYear && group.group_code === "C3"));
      assert.equal((await api("/auth/logout", { method: "POST", cookie: student })).status, 200);
      assert.equal((await api("/me", { cookie: student })).status, 401);
      // Test passwords are an explicit seed operation, not a weaker activation policy.

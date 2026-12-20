@@ -59,10 +59,20 @@ Lozinke se čuvaju kao bcrypt hash, ne kao običan tekst. Svako ponavljanje
 **Koristiti samo u izdvojenom test okruženju, nikako na javnom serveru.**
 Običan `db:seed` ne menja lozinke postojećih naloga.
 
-Masovni uvoz studenata trenutno je odložen do dopune CSV podataka o godini,
-smeru i modulu; ne uvode se proizvoljne grupe. Pojedinačni uvoz opisan niže
-ostaje dostupan. Naknadni masovni uvoz treba da koristi jednoznačno poklapanje
-prezimena, godine i smera/modula i da čuva postojeću istoriju.
+Isti režim uvozi sve studente iz `studenti.csv` sa upisima iz
+`upisani_predmeti.csv`. Za svaki predmet koji student trenutno sluša i za svaki
+tip nastave (P/V) dobija jednu od grupa koje taj predmet već ima u FON
+rasporedu. Godina predmeta određuje se iz `nastavni_plan.csv` i smera.
+Student prvo dobija jednu grupu za svaku godinu i smer. Za godine bez modula
+(`A`, `B`, `C1–C7`) to je zvanični FON raspon prezimena. Modulske grupe
+(`C11–C22`, `D`) nemaju poznate članove, pa se svi studenti te godine i smera
+poređaju po prezimenu i podele na jednake delove. Ta grupa važi na svakom
+predmetu čiji raspored je ima. Studenti čije grupe nema na predmetu (npr.
+izborni predmet sa samo nekoliko grupa) dele se po prezimenu između grupa tog
+predmeta. Izvoz označava samo ISiT, pa se **prazan smer tretira kao MiO**.
+Upisi kojima godina nije jednoznačna ostaju bez grupe i navode se u izveštaju
+`var/seed-reports/studenti-grupe-*.csv`. Postojeća istorija i ručno promenjene
+grupe se ne menjaju.
 
 Provera podataka ne menja bazu ni izvorne CSV fajlove:
 
@@ -204,7 +214,7 @@ preko termina različitih grupa.
 Nedeljni termini generišu buduće časove. Izmene čuvaju prošle i tekuće časove
 i evidenciju. Preklapanje grupe, nastavnika ili prostorije vraća upozorenja
 bez upisa, dok korisnik ne potvrdi čuvanje uprkos preklapanju.
-Promena studentske grupe i dalje menja samo buduće dodele.
+Promena studentske grupe menja samo predmete čiji raspored ima novu grupu i samo buduće dodele.
 
 Minimum je procenat studentovih planiranih termina za predmet, godinu i tip,
 uz zaokruživanje potrebnog broja naviše. Nije procenat samo održanih časova.

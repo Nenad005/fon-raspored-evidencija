@@ -27,17 +27,13 @@ export default function Page() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const years = [...new Set(history.data?.map((row) => row.academic_year))];
+  const groupYear = profile.data?.groups?.[0]?.academic_year;
+  const groups = profile.data?.groups?.filter((group) => group.academic_year === groupYear).map((group) => group.group_code).join(", ");
   return <div className="grid gap-4">
     <h1>Moj profil</h1>
     <Feedback error={profile.error || history.error || error} message={message} />
     {profile.data && <Card title={`${profile.data.first_name} ${profile.data.last_name}`}>
-      <p>{profile.data.username} · Grupa: {profile.data.group_code ?? "nije dodeljena"}</p>
-      {!!profile.data.year_groups?.length && <div>
-        <strong className="text-sm">Grupe po godinama predmeta</strong>
-        <ul>{profile.data.year_groups.map((group) => <li key={`${group.academic_year}-${group.study_year}`}>
-          {group.academic_year} · {group.study_year}. godina predmeta: {group.group_code}
-        </li>)}</ul>
-      </div>}
+      <p>{profile.data.username} · {groups ? `Grupe ${groupYear}: ${groups}` : `Grupa: ${profile.data.group_code ?? "nije dodeljena"}`}</p>
       <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
         event.preventDefault();
         const email = new FormData(event.currentTarget).get("email");
