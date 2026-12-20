@@ -1,19 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { User } from "../../lib/http";
 import { Button, Card, Feedback, Field, request, useData } from "../../components/shared";
 
 type HistoryRow = {
   academic_year: string; source: string; name: string; scheduled: number;
   lecture_hours: number | null; exercise_hours: number | null;
-  min_lectures: number | null; min_exercises: number | null;
+  minimum_percent_p: number | null; minimum_percent_v: number | null;
+  lectures: { planned: number; required: number; percentage: number | null; meetsMinimum: boolean | null };
+  exercises: HistoryRow["lectures"];
   present_p: number; present_v: number; absences: number; unrecorded: number;
 };
 
 export default function Page() {
   const profile = useData<User>("/api/me");
   const history = useData<HistoryRow[]>(profile.data?.role === "student" ? "/api/history" : null);
+  useEffect(() => {
+    if (profile.data?.role !== "student") return;
+    const refresh = () => history.refresh();
+    window.addEventListener("storage", refresh);
+    const timer = setInterval(history.refresh, 5_000);
+    return () => { clearInterval(timer); window.removeEventListener("storage", refresh); };
+  }, [profile.data?.role, history.refresh]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,6 +32,12 @@ export default function Page() {
     <Feedback error={profile.error || history.error || error} message={message} />
     {profile.data && <Card title={`${profile.data.first_name} ${profile.data.last_name}`}>
       <p>{profile.data.username} · Grupa: {profile.data.group_code ?? "nije dodeljena"}</p>
+      {!!profile.data.year_groups?.length && <div>
+        <strong className="text-sm">Grupe po godinama predmeta</strong>
+        <ul>{profile.data.year_groups.map((group) => <li key={`${group.academic_year}-${group.study_year}`}>
+          {group.academic_year} · {group.study_year}. godina predmeta: {group.group_code}
+        </li>)}</ul>
+      </div>}
       <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
         event.preventDefault();
         const email = new FormData(event.currentTarget).get("email");
@@ -41,8 +56,10 @@ export default function Page() {
         <tbody>{history.data?.filter((item) => item.academic_year === year).map((item) => <tr key={item.name}>
           <td>{item.name}<br /><small>{item.source}{!item.scheduled && " · Bez uvezenih termina za ovu grupu"}</small></td>
           <td>{item.lecture_hours ?? "—"} / {item.exercise_hours ?? "—"}</td>
-          <td>{item.scheduled ? item.present_p : "—"}<br /><small>{item.min_lectures === null ? "Minimum nije definisan" : `Minimum ${item.min_lectures}`}</small></td>
-          <td>{item.scheduled ? item.present_v : "—"}<br /><small>{item.min_exercises === null ? "Minimum nije definisan" : `Minimum ${item.min_exercises}`}</small></td>
+           <td>{item.present_p}/{item.lectures.planned} ({item.lectures.percentage ?? "—"}%)<br />
+             <small>{item.minimum_percent_p ? `Minimum ${item.minimum_percent_p}% · potrebno ${item.lectures.required}` : "Prisustvo nije obavezno"}</small></td>
+           <td>{item.present_v}/{item.exercises.planned} ({item.exercises.percentage ?? "—"}%)<br />
+             <small>{item.minimum_percent_v ? `Minimum ${item.minimum_percent_v}% · potrebno ${item.exercises.required}` : "Prisustvo nije obavezno"}</small></td>
           <td>{item.scheduled ? item.absences : "—"}{item.unrecorded > 0 && <><br />
             <small>Nije evidentirano: {item.unrecorded}</small></>}</td>
         </tr>)}</tbody>

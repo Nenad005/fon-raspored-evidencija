@@ -17,7 +17,76 @@ korisnik upisuje kod i bira lozinku; posle toga se prijavljuje lozinkom.
 Baza je u `var/evidencija.sqlite`. Ponovljeni seed ne menja lozinke, dodele,
 izmenjene časove ili evidentirana prisustva. Za drugi lokalni primerak može
 se postaviti `APP_DB`, npr. `APP_DB=var/demo.sqlite` za seed i server.
-`npm run db:seed -- --nova-aktivacija` izdaje nove kodove samo za tri demo naloga.
+Za ponovnu aktivaciju samo jednog naloga koristi `npm run db:reactivate -- KORISNICKO_IME`.
+Stara globalna opcija `--nova-aktivacija` više nije podržana u seederu.
+
+## Prošireni test podaci i jednostavne lozinke
+
+Izričiti demo režim koristi privatni `data/nastavnici.csv` i uvozi sve nastavničke
+naloge. Njihovo stabilno korisničko ime je `id_nastavnika` iz CSV-a.
+Uvozi i dodele iz `moderatori.csv`, za tačno navedeni predmet i školsku godinu.
+Predlog ovlašćenja odgovara izveštaju: docent/vanredni/redovni profesor dobija
+`profesor = true`; asistenti i saradnici dobijaju `false`. Kada predlog nije
+moguće odrediti, koristi se **asistent**. To je početna demo dodela po predmetu,
+ne globalna uloga profesora.
+
+```sh
+APP_DB=var/test.sqlite npm run db:seed:test
+APP_DB=var/test.sqlite npm run dev
+```
+
+Za uvoz iz konkretnog pregledanog izveštaja umesto ponovnog izvođenja predloga:
+
+```sh
+APP_DB=var/test.sqlite SEED_ASSIGNMENTS_REPORT=var/seed-reports/provera-5E4zgA/nastavnici-dodele-za-potvrdu.csv npm run db:seed:test
+```
+
+Čita kolonu `predlog_ovlascenja`: `profesor`, `asistent` ili prazno
+(asistent). Ostale vrednosti odbija pre uvoza. Pri ponavljanju usklađuje
+ovlašćenja za parove korisnik–predmet–godina iz tog izvora; dodele van izvora
+ne briše i ne menja. Dodele se ne kopiraju samostalno u novu godinu.
+
+Ovaj režim aktivira **sve postojeće naloge** i postavlja lozinke:
+
+| Nalozi | Korisničko ime | Lozinka |
+| --- | --- | --- |
+| Administrator | `admin` | `admin` |
+| Zaposleni, uključujući demo moderatora | ID nastavnika iz CSV-a; demo: `moderator` | `moderator` |
+| Studenti koji već postoje u bazi | Broj indeksa; demo: `student` | `student` |
+
+Lozinke se čuvaju kao bcrypt hash, ne kao običan tekst. Svako ponavljanje
+`db:seed:test` ponovo postavlja zajedničke lozinke i odjavljuje sve sesije.
+**Koristiti samo u izdvojenom test okruženju, nikako na javnom serveru.**
+Običan `db:seed` ne menja lozinke postojećih naloga.
+
+Masovni uvoz studenata trenutno je odložen do dopune CSV podataka o godini,
+smeru i modulu; ne uvode se proizvoljne grupe. Pojedinačni uvoz opisan niže
+ostaje dostupan. Naknadni masovni uvoz treba da koristi jednoznačno poklapanje
+prezimena, godine i smera/modula i da čuva postojeću istoriju.
+
+Provera podataka ne menja bazu ni izvorne CSV fajlove:
+
+```sh
+npm run db:check-data
+```
+
+Kreira privatne CSV izveštaje u novom podfolderu `var/seed-reports/provera-*`:
+`studenti-za-proveru.csv` i `nastavnici-dodele-za-potvrdu.csv`. Ranije izveštaje
+ne prepisuje. Predloženo ovlašćenje je samo pomoć za
+ručnu potvrdu, ne odobrena dodela. Putanje se mogu promeniti sa
+`SEED_DATA_DIR` i `SEED_REPORT_DIR`.
+
+Ponovna aktivacija jednog naloga:
+
+```sh
+APP_DB=var/test.sqlite npm run db:reactivate -- MVP-N-ID_NASTAVNIKA
+APP_DB=var/test.sqlite npm run db:reactivate -- 2024/0174
+```
+
+Komanda ispisuje nov jednokratni kod, odjavljuje samo taj nalog i zahteva
+postavljanje nove lozinke preko „Prvog pristupa“. Ne menja grupu, upise,
+ovlašćenja ili prisustva. Pravilo najmanje 10 znakova za novu ličnu lozinku
+ostaje na snazi; kratke lozinke su isključivo demo postavka.
 
 ## Pokretanje u Dockeru
 
@@ -103,14 +172,71 @@ sesije. Ponovni uvoz bez tog argumenta čuva postojeću prijavu i grupu.
 
 ## Tok za odbranu
 
-1. **Student** otvara nedeljni raspored i profil. Na času koji je u toku može
-   da potvrdi prisustvo. Raspored za izabrani opseg izvozi kao `.ics`, a
+1. **Student** otvara nedeljni raspored i profil. Na času koji je u toku skenira
+   QR kod moderatora; ako nije prijavljen, posle prijave studentskim nalogom
+   automatski se evidentira prisustvo. Raspored za izabrani opseg izvozi kao `.ics`, a
    pojedinačni čas može da otvori u Google Calendar-u.
 2. **Administrator** bira grupu ili studenta, dodaje, pomera ili otkazuje
-   budući čas. Može da promeni grupu studentu, dodeli moderatora sa iste
-   katedre, postavi minimum po predmetu i otvori zbirnu statistiku.
-3. **Moderator** bira dodeljeni predmet i održani čas. Sa razlogom ispravlja
-   status studenta. U bazi ostaju ko je menjao, razlog, datum i prethodni status.
+    budući čas. Može da promeni grupu studentu i otvori zbirnu statistiku.
+    Na `/organizacija` bira predmet i školsku godinu, postavlja profesore
+    i uređuje nedeljne termine. Minimum prisustva vidi, ali ne može da ga menja.
+3. **Moderator** na `/moderacija` prvo vidi sve svoje časove u toku, a ispod
+   filtrira predstojeće i prošle termine. Otvara konkretan čas i spisak njegovih
+   studenata:
+   - tokom časa prikazuje QR kod ili jednim klikom odmah evidentira prisustvo;
+     tabela se osvežava posle akcije i svakih pet sekundi;
+   - posle časa priprema izmene sa komentarom za svakog studenta, klikne
+     „Sačuvaj“, pregleda izmene, pa ih potvrdi zajedno i vraća se na `/moderacija`;
+   - pre časa ima pregled studenata i dodavanje termina u Google kalendar,
+     bez mogućnosti izmene prisustva.
+    U bazi ostaju ko je ručno menjao prisustvo, razlog, datum i prethodni status.
+    Profesor i asistent su dodele po predmetu i školskoj godini, ne globalne
+    uloge. Profesor dodatno organizuje sopstvene predmete, dodeljuje profesore
+    i asistente i menja procentualne minimume za P/V.
+
+### Organizacija i migracija
+
+`ULOGE.md` je detaljan opis ekrana i dozvola. Dodela u tabeli `moderators`
+ima ključ `(user_id, subject_id, academic_year)` i boolean `profesor`.
+Semestar je na predmetu. P i V imaju po dva nastavna časa; fond se ne sabira
+preko termina različitih grupa.
+
+Nedeljni termini generišu buduće časove. Izmene čuvaju prošle i tekuće časove
+i evidenciju. Preklapanje grupe, nastavnika ili prostorije vraća upozorenja
+bez upisa, dok korisnik ne potvrdi čuvanje uprkos preklapanju.
+Promena studentske grupe i dalje menja samo buduće dodele.
+
+Minimum je procenat studentovih planiranih termina za predmet, godinu i tip,
+uz zaokruživanje potrebnog broja naviše. Nije procenat samo održanih časova.
+Promena minimuma ne menja statuse prisustva; statistika ponovo računa vrednosti.
+Prazno ili 0 znači neobavezno prisustvo.
+
+SQL migracije se automatski izvršavaju pri pokretanju. Pre produkcijskog
+pokretanja napravi rezervnu kopiju SQLite baze. Migracija stare dodele prenosi
+kao asistentske; administrator potom postavlja profesore na `/organizacija`.
+Stari minimumi u broju prisustava ostaju sačuvani, ali se ne pretvaraju
+automatski u procente. Nova procentualna pravila su početno prazna.
+Uvezeni nedeljni termini bez poznatog nastavnika ostaju bez njega dok se ne izmeni termin.
+Kratki termini Teorije sistema više se ne uvoze; brišu se samo buduće
+instance bez upisanih statusa ili istorije promena.
+Nisu uvedena nova pravila za otkazane i nadoknađene časove.
+
+### QR prijava prisustva
+
+QR kod se generiše lokalno na serveru, bez spoljnih QR servisa. Link sadrži
+nasumičan token vezan za konkretan čas. Novi kod poništava prethodni, a prijava
+je moguća samo dok neotkazani čas traje, za studenta dodeljenog tom času.
+Uklanjanjem dodele moderatoru prestaje da važi i njegov QR kod. Otvaranje linka
+izvršava prijavu kroz autentifikovan POST zahtev; običan GET ne menja evidenciju.
+Povratna putanja čuva se kroz prijavu i aktivaciju naloga. Staro dugme za
+samostalnu potvrdu prisustva bez QR koda je uklonjeno i API zahteva važeći token.
+
+Za skeniranje telefonom aplikacija mora biti dostupna preko LAN adrese ili
+domena, ne preko `localhost` adrese računara. Iza proxy-ja postavi
+`APP_PUBLIC_ORIGIN` na dostupnu adresu: ona se koristi za link u QR kodu.
+Sakrivanje prikaza ne poništava kod; novi kod ili kraj časa poništavaju prijavu.
+QR link se može proslediti drugom studentu, pa sam QR nije dokaz fizičkog
+prisustva u učionici.
 
 Javni FON nedeljni raspored se nalazi u `fixtures/fon.json`, zajedno sa
 rasponima grupa i javnim akademskim kalendarom. Seed iz njega stvara datirane
@@ -135,6 +261,7 @@ npm run check
 npm run db:generate  # posle izmene Prisma šeme
 npm run build
 npm run test:smoke
+npm run test:seed
 ```
 
 Smoke provera koristi zasebnu privremenu bazu i prethodno izgrađenu aplikaciju.

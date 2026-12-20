@@ -70,71 +70,34 @@ export function AdministrationForms({ options, refresh }: { options: Options; re
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [moderator, setModerator] = useState("");
-  const [subjectId, setSubjectId] = useState("");
-  const department = options.moderators.find((item) => item.id === Number(moderator))?.department;
-  const subject = options.subjects.find((item) => item.id === Number(subjectId));
-
-  async function save(url: string, method: string, data: unknown) {
-    setBusy(true); setError(""); setMessage("");
-    try { await request(url, method, data); setMessage("Promena je sačuvana."); refresh(); }
-    catch (err) { setError((err as Error).message); }
-    finally { setBusy(false); }
-  }
-
-  return <Card title="Studenti i moderatori">
+  const [studentId, setStudentId] = useState(String(options.students[0]?.id ?? ""));
+  const [year, setYear] = useState(academicYear(localDate()));
+  const student = options.students.find((item) => String(item.id) === studentId);
+  const yearGroups = student?.year_groups?.filter((group) => group.academic_year === year) ?? [];
+  const currentGroup = options.groups.find((group) => group.code === student?.group_code);
+  const availableGroups = options.groups.filter((group) => !group.module && (yearGroups.length
+    ? yearGroups.some((entry) => entry.study_year === group.year) && (!student?.program || group.program === student.program)
+    : !student?.year_groups?.length && (!currentGroup || (group.year === currentGroup.year && group.program === currentGroup.program))));
+  return <Card title="Studenti">
     <details><summary>Promeni grupu studentu</summary>
-      <form className="flex flex-wrap items-end gap-2 border-b border-border py-2.5 last:border-b-0" onSubmit={(event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        void save(`/api/admin/students/${data.get("student")}/group`, "PATCH", { group: data.get("group") });
+      <form className="flex flex-wrap items-end gap-2 py-2.5" onSubmit={async (event) => {
+        event.preventDefault(); const data = new FormData(event.currentTarget);
+        setBusy(true); setError(""); setMessage("");
+        try {
+          await request(`/api/admin/students/${data.get("student")}/group`, "PATCH", { group: data.get("group"), academicYear: year });
+          refresh(); setMessage("Grupa je promenjena. Prethodne evidencije su sačuvane.");
+        } catch (err) { setError((err as Error).message); }
+        finally { setBusy(false); }
       }}>
-        <Select label="Student" name="student" required>{options.students.map((student) =>
+        <Select label="Student" name="student" required value={studentId} onChange={(event) => setStudentId(event.target.value)}>{options.students.map((student) =>
           <option key={student.id} value={student.id}>{fullName(student)} · {student.group_code ?? "bez grupe"}</option>)}</Select>
-        <Select label="Nova grupa" name="group" required>{options.groups.map((group) =>
+        <Field label="Školska godina" value={year} onChange={(event) => setYear(event.target.value)} required pattern="[0-9]{4}/[0-9]{2}" />
+        <Select key={`${studentId}-${year}`} label="Nova grupa" name="group" required>{availableGroups.map((group) =>
           <option key={group.code}>{group.code}</option>)}</Select>
-        <Button disabled={busy || !options.students.length}>Premesti</Button>
+        <Button disabled={busy || !options.students.length || !availableGroups.length}>Premesti</Button>
       </form>
-    </details>
-    <details><summary>Dodeli predmet moderatoru</summary>
-      <form className="flex flex-wrap items-end gap-2 border-b border-border py-2.5 last:border-b-0" onSubmit={(event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        void save("/api/admin/moderators", "POST", { userId: Number(moderator), subjectId: Number(data.get("subject")) });
-      }}>
-        <Select label="Nastavnik" value={moderator} onChange={(event) => setModerator(event.target.value)} required>
-          <option value="">Izaberi nastavnika</option>{options.moderators.map((person) =>
-            <option key={person.id} value={person.id}>{fullName(person)}</option>)}</Select>
-        <Select key={moderator} label="Predmet sa iste katedre" name="subject" required>
-          <option value="">Izaberi predmet</option>{options.subjects.filter((item) => department && item.department === department)
-            .map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
-        <Button disabled={busy}>Dodeli</Button>
-      </form>
-      {options.assignments.map((item) => <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2.5 last:border-b-0" key={`${item.user_id}-${item.subject_id}`}>
-        <span>{fullName(item)} · {item.name}</span>
-        <Button secondary disabled={busy} onClick={() => void save("/api/admin/moderators", "DELETE",
-          { userId: item.user_id, subjectId: item.subject_id })}>Ukloni dodelu</Button>
-      </div>)}
-    </details>
-    <details><summary>Minimum prisustva po predmetu</summary>
-      <form className="flex flex-wrap items-end gap-2 border-b border-border py-2.5 last:border-b-0" onSubmit={(event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        const count = (name: string) => data.get(name) === "" ? null : Number(data.get(name));
-        void save("/api/admin/rules", "PATCH", {
-          subjectId: Number(subjectId), minLectures: count("lectures"), minExercises: count("exercises"),
-        });
-      }}>
-        <Select label="Predmet" value={subjectId} onChange={(event) => setSubjectId(event.target.value)} required>
-          <option value="">Izaberi predmet</option>{options.subjects.map((item) =>
-            <option key={item.id} value={item.id}>{item.name}</option>)}
-        </Select>
-        {subject && <div className="flex flex-wrap items-end gap-2" key={subject.id}>
-          <Field label="Minimum P" name="lectures" type="number" min={0} max={100} defaultValue={subject.min_lectures ?? ""} />
-          <Field label="Minimum V" name="exercises" type="number" min={0} max={100} defaultValue={subject.min_exercises ?? ""} />
-          <Button disabled={busy}>Sačuvaj</Button>
-        </div>}
-      </form>
+      {!!yearGroups.length && <p className="text-sm">Trenutne grupe: {yearGroups.map((group) => `${group.study_year}. godina: ${group.group_code}`).join(" · ")}.
+        Menja se samo izabrana godina predmeta.</p>}
     </details>
     <Feedback error={error} message={message} />
   </Card>;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,8 +8,70 @@ import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { academicYear, localDate, winter } from "../lib/dates.ts";
+import { attendanceReturn } from "../lib/auth-return.ts";
+import { attendanceRequirement } from "../lib/attendance-rules.ts";
 
-test("aktivacija, uloge, zakazivanje i ispravka evidencije", { timeout: 30_000 }, async () => {
+test("minimum je procenat planiranih termina, uz zaokruživanje naviše", () => {
+  assert.deepEqual(attendanceRequirement(13, 9, 70), {
+    planned: 13, present: 9, minimum: 70, required: 10, percentage: 69.23, meetsMinimum: false,
+  });
+  assert.equal(attendanceRequirement(13, 10, 70).meetsMinimum, true);
+  assert.equal(attendanceRequirement(13, 0, null).meetsMinimum, true);
+  assert.equal(attendanceRequirement(0, 0, 70).meetsMinimum, null);
+});
+
+test("migracija čuva istoriju, godišnje dodele i uklanja samo buduće kratke termine", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    for (const name of readdirSync("db").filter((name) => name.endsWith(".sql") && name < "007").sort()) {
+      db.exec(readFileSync(`db/${name}`, "utf8"));
+    }
+    db.exec(`INSERT INTO departments VALUES ('TEST', 'Test katedra');
+      INSERT INTO users (id, username, first_name, last_name, role, credential) VALUES
+      (1, 'teacher', 'Test', 'Nastavnik', 'moderator', 'unused'),
+      (2, 'student', 'Test', 'Student', 'student', 'unused');
+      INSERT INTO subjects (id, name, department) VALUES (1, 'Teorija sistema', 'TEST');
+      UPDATE users SET department = 'TEST' WHERE id = 1;
+      INSERT INTO subject_rules VALUES (1, '2025/26', 2, 2, 5, 7), (1, '2026/27', 2, 2, 5, 7);
+      INSERT INTO moderators VALUES (1, 1);`);
+    const now = Date.now();
+    const create = db.prepare(`INSERT INTO classes (id, subject_id, academic_year, kind, date, start_at, end_at, room)
+      VALUES (?, 1, '2026/27', 'V', ?, ?, ?, '09/08')`);
+    create.run(1, localDate(new Date(now - 86_400_000)), now - 86_400_000, now - 86_400_000 + 2_700_000);
+    create.run(2, localDate(new Date(now + 86_400_000)), now + 86_400_000, now + 86_400_000 + 2_700_000);
+    create.run(3, localDate(new Date(now + 2 * 86_400_000)), now + 2 * 86_400_000, now + 2 * 86_400_000 + 2_700_000);
+    db.exec(`INSERT INTO attendance (class_id, student_id, tracked, status) VALUES
+      (1, 2, 1, 'present'), (2, 2, 1, NULL), (3, 2, 1, 'present');
+      INSERT INTO attendance_changes (class_id, student_id, previous, status, reason, changed_by, changed_at)
+      VALUES (1, 2, 'absent', 'present', 'Istorija', 1, 1);`);
+    const history = db.prepare("SELECT * FROM attendance WHERE class_id = 1").get();
+    for (const name of readdirSync("db").filter((name) => name.endsWith(".sql") && name >= "007").sort()) {
+      db.exec(readFileSync(`db/${name}`, "utf8"));
+    }
+    assert.deepEqual(db.prepare("SELECT * FROM attendance WHERE class_id = 1").get(), history);
+    assert.equal(db.prepare("SELECT reason FROM attendance_changes WHERE class_id = 1").get()?.reason, "Istorija");
+    assert.equal(db.prepare("SELECT id FROM classes WHERE id = 2").get(), undefined);
+    assert.equal(db.prepare("SELECT id FROM classes WHERE id = 3").get()?.id, 3);
+    assert.deepEqual(db.prepare("SELECT academic_year, profesor FROM moderators ORDER BY academic_year").all().map((row) => ({ ...row })), [
+      { academic_year: "2025/26", profesor: 0 }, { academic_year: "2026/27", profesor: 0 },
+    ]);
+    assert.equal(db.prepare("SELECT min_exercises FROM subject_rules WHERE academic_year = '2025/26'").get()?.min_exercises, 7);
+    assert.equal(db.prepare("SELECT minimum_percent_v FROM subject_rules WHERE academic_year = '2025/26'").get()?.minimum_percent_v, null);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally { db.close(); }
+});
+
+test("povratak nakon prijave dozvoljava samo lokalni QR link", () => {
+  const path = `/prisustvo/123/${"a".repeat(43)}`;
+  assert.equal(attendanceReturn(path), path);
+  for (const value of ["https://example.com", "//example.com", "/admin", `${path}?next=/admin`,
+    `${path}#test`, "/prisustvo/0/invalid", [path], undefined]) {
+    assert.equal(attendanceReturn(value), "");
+  }
+});
+
+test("aktivacija, uloge, QR prijava, aktivni časovi i grupna ispravka evidencije", { timeout: 60_000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), "fon-smoke-"));
   const env = { ...process.env, APP_DB: join(directory, "test.sqlite") };
   const portProbe = createServer().listen(0, "127.0.0.1");
@@ -97,15 +159,31 @@ test("aktivacija, uloge, zakazivanje i ispravka evidencije", { timeout: 30_000 }
     const moderatorId = (await api("/me", { cookie: moderator })).value.id;
     const other = options.value.subjects.find((subject: { department: string | null }) => subject.department &&
       subject.department !== options.value.moderators[0].department);
-    assert.equal((await api("/admin/moderators", {
-      method: "POST", cookie: admin, data: { userId: moderatorId, subjectId: other.id },
-    })).status, 409);
+     assert.equal((await api(`/organization?academicYear=${winter.year}`, { cookie: moderator })).status, 403);
+     const deniedPage = await fetch(`${base}/organizacija`, { headers: { cookie: moderator }, redirect: "manual" });
+     assert.equal(deniedPage.status, 307);
+     assert.equal(deniedPage.headers.get("location"), "/moderacija");
+     assert.equal((await api("/organization", { cookie: student })).status, 403);
+     assert.equal((await api("/organization")).status, 401);
+     assert.equal((await api("/organization/team", {
+       method: "POST", cookie: admin, data: { userId: moderatorId, subjectId, academicYear: winter.year, profesor: false },
+     })).status, 403);
+     assert.equal((await api("/organization/team", {
+       method: "POST", cookie: admin, data: { userId: moderatorId, subjectId, academicYear: winter.year, profesor: true },
+     })).status, 200);
+     assert.equal((await api(`/organization?academicYear=${winter.year}&subject=${other.id}`, { cookie: moderator })).status, 403);
     assert.equal((await api(`/schedule?subject=${other.id}&from=${winter.from}&to=${winter.to}`, { cookie: moderator })).status, 403);
     assert.equal((await api("/admin/options", { cookie: student })).status, 403);
 
-    const date = localDate(new Date(Date.now() + 730 * 86_400_000));
+     const date = localDate(new Date(Date.now() + 730 * 86_400_000));
+     const futureYear = academicYear(date);
+     assert.equal((await api("/organization/team", {
+       method: "POST", cookie: admin, data: { userId: moderatorId, subjectId, academicYear: futureYear, profesor: true },
+     })).status, 200);
     database.prepare("INSERT INTO enrollments VALUES (?, ?, ?, 'Test')").run(studentId, subjectId, academicYear(date));
-    const fields = { subjectId, date, groups: ["C4"], kind: "V", start: "10:00", end: "12:00", room: "Demo" };
+     const fields = { subjectId, date, groups: ["C4"], kind: "V", start: "10:00", end: "12:00", room: "Demo" };
+     assert.equal((await api("/classes", { method: "POST", cookie: admin,
+       data: { ...fields, end: "10:45" } })).status, 400);
     const submissions = await Promise.all([
       api("/classes", { method: "POST", cookie: admin, data: fields }),
       api("/classes", { method: "POST", cookie: admin, data: fields }),
@@ -114,21 +192,335 @@ test("aktivacija, uloge, zakazivanje i ispravka evidencije", { timeout: 30_000 }
     const created = submissions.find((result) => result.status === 201)!;
     const classId = created.value.id;
     const url = `/classes/${classId}/attendance`;
-    assert.equal((await api(url, { method: "POST", cookie: student })).status, 409);
-    database.prepare("UPDATE classes SET start_at = ?, end_at = ? WHERE id = ?")
-      .run(Date.now() - 60_000, Date.now() + 60_000, classId);
-    assert.equal((await api(url, { method: "POST", cookie: student })).value.status, "present");
-    assert.equal((await api(url, { method: "POST", cookie: student })).value.status, "present");
-    database.prepare("UPDATE classes SET end_at = ? WHERE id = ?").run(Date.now() - 1_000, classId);
-    const correction = { studentId, status: "absent", reason: "Ispravka na vežbama" };
-    assert.equal((await api(url, { method: "PATCH", cookie: student, data: correction })).status, 403);
-    assert.equal((await api(url, { method: "PATCH", cookie: moderator, data: correction })).status, 200);
-    assert.equal((await api(url, { cookie: moderator })).value[0].status, "absent");
-    assert.equal(database.prepare("SELECT previous FROM attendance_changes WHERE class_id = ?").get(classId)?.previous, "present");
-    const stats = await api(`/statistics?from=${date}&to=${date}&group=C4`, { cookie: admin });
-    assert.equal(stats.value[0].absent, 1);
-    assert.equal((await api("/auth/logout", { method: "POST", cookie: student })).status, 200);
-    assert.equal((await api("/me", { cookie: student })).status, 401);
+     assert.equal((await api(url, { method: "POST", cookie: student })).status, 400);
+     assert.equal((await api(url, { method: "POST", cookie: moderator, data: { studentId } })).status, 409);
+     const qrUrl = `/classes/${classId}/qr`;
+     assert.equal((await api(qrUrl, { method: "POST", cookie: moderator })).status, 409);
+     const detail = await api(`/classes/${classId}`, { cookie: moderator });
+     assert.equal(detail.value.item.id, classId);
+     assert.equal((await api(`/classes/${classId}`, { cookie: student })).status, 403);
+     assert.equal((await api(url, { method: "PATCH", cookie: moderator, data: {
+       changes: [{ studentId, previous: "unrecorded", status: "present", reason: "Test" }],
+     } })).status, 409);
+     database.prepare("UPDATE classes SET start_at = ?, end_at = ? WHERE id = ?")
+       .run(Date.now() - 60_000, Date.now() + 60_000, classId);
+     // Active classes must be visible even outside the selected date range.
+     const overview = await api(`/moderation?from=${winter.from}&to=${winter.to}`, { cookie: moderator });
+     assert(overview.value.active.some((item: { id: number }) => item.id === classId));
+     assert.equal((await api("/moderation?from=x&to=y", { cookie: moderator })).status, 400);
+     assert.equal((await api(`/moderation?from=${winter.from}&to=${winter.to}`, { cookie: student })).status, 403);
+     assert.equal((await api(qrUrl, { method: "POST", cookie: admin })).status, 200);
+     assert.equal((await api(qrUrl, { method: "POST", cookie: student })).status, 403);
+     const qr = await api(qrUrl, { method: "POST", cookie: moderator });
+     assert.equal(qr.status, 200);
+     assert(qr.value.image.startsWith("data:image/png;base64,"));
+     const token = new URL(qr.value.url).pathname.split("/").at(-1)!;
+     assert.equal(token.length, 43);
+     assert.equal((await api(url, { method: "POST", data: { token } })).status, 401);
+     assert.equal((await api(url, { method: "POST", cookie: student, data: { token: "x".repeat(43) } })).status, 403);
+     assert.equal((await api(url, { method: "POST", cookie: moderator, data: { token } })).status, 403);
+     const landing = await fetch(`${base}/prisustvo/${classId}/${token}`);
+     assert.equal(landing.status, 200);
+     // Merely fetching the landing page (e.g. a QR scanner preview) must not mark attendance.
+     assert.equal(database.prepare("SELECT status FROM attendance WHERE class_id = ? AND student_id = ?").get(classId, studentId)?.status, null);
+     const loginPage = await fetch(`${base}/prijava?next=${encodeURIComponent(`/prisustvo/${classId}/${token}`)}`);
+     assert.equal(loginPage.status, 200);
+     assert((await loginPage.text()).includes("Nakon prijave"));
+     const newQr = await api(qrUrl, { method: "POST", cookie: moderator });
+     const newToken = new URL(newQr.value.url).pathname.split("/").at(-1)!;
+     assert.notEqual(token, newToken);
+     assert.equal((await api(url, { method: "POST", cookie: student, data: { token } })).status, 403);
+     database.prepare("UPDATE attendance_qr SET expires_at = ? WHERE class_id = ?").run(Date.now() - 1, classId);
+     assert.equal((await api(url, { method: "POST", cookie: student, data: { token: newToken } })).status, 403);
+     const currentQr = await api(qrUrl, { method: "POST", cookie: moderator });
+     const currentToken = new URL(currentQr.value.url).pathname.split("/").at(-1)!;
+     database.prepare("DELETE FROM moderators WHERE user_id = ? AND subject_id = ? AND academic_year = ?").run(moderatorId, subjectId, futureYear);
+     assert.equal((await api(url, { method: "POST", cookie: student, data: { token: currentToken } })).status, 403);
+     database.prepare("INSERT INTO moderators VALUES (?, ?, ?, 1)").run(moderatorId, subjectId, futureYear);
+     assert.equal((await api(url, { method: "POST", cookie: student, data: { token: currentToken } })).value.status, "present");
+     assert.equal((await api(url, { method: "POST", cookie: student, data: { token: currentToken } })).value.status, "present");
+     // A second member of the exact class can be marked manually; a nonmember cannot.
+     const secondId = Number(database.prepare(`INSERT INTO users
+       (username, first_name, last_name, role, group_code, credential, activated)
+       SELECT 'student2', 'Drugi', 'Student', role, group_code, credential, activated FROM users WHERE id = ? RETURNING id`)
+       .get(studentId)?.id);
+     const outsiderId = Number(database.prepare(`INSERT INTO users
+       (username, first_name, last_name, role, credential, activated)
+       SELECT 'outsider', 'Druga', 'Grupa', role, credential, activated FROM users WHERE id = ? RETURNING id`)
+       .get(studentId)?.id);
+     database.prepare("INSERT INTO attendance (class_id, student_id, tracked, group_code) VALUES (?, ?, 1, 'C4')").run(classId, secondId);
+     assert.equal((await api(url, { method: "POST", cookie: moderator, data: { studentId: outsiderId } })).status, 404);
+     assert.equal((await api(url, { method: "POST", cookie: moderator, data: { studentId: secondId } })).status, 200);
+     const outsider = await api("/auth/login", { method: "POST", data: { username: "outsider", password: "student-test-password" } });
+     assert.equal((await api(url, { method: "POST", cookie: outsider.cookie, data: { token: currentToken } })).status, 404);
+     const roster = await api(url, { cookie: moderator });
+     assert.deepEqual(roster.value.map((item: { id: number }) => item.id).sort(), [studentId, secondId].sort());
+     assert(roster.value.every((item: { group_code: string }) => item.group_code === "C4"));
+     const foreignClass = database.prepare("SELECT id FROM classes WHERE subject_id = ? LIMIT 1").get(other.id);
+     assert(foreignClass);
+     assert.equal((await api(`/classes/${foreignClass.id}`, { cookie: moderator })).status, 403);
+     assert.equal((await api(`/classes/${foreignClass.id}/qr`, { method: "POST", cookie: moderator })).status, 403);
+     database.prepare("UPDATE classes SET end_at = ? WHERE id = ?").run(Date.now() - 1_000, classId);
+     assert.equal((await api(url, { method: "POST", cookie: student, data: { token: currentToken } })).status, 409);
+     assert.equal((await api(url, { method: "POST", cookie: moderator, data: { studentId } })).status, 409);
+     assert.equal((await api(qrUrl, { method: "POST", cookie: moderator })).status, 409);
+     const entry = { studentId, previous: "present", status: "absent", reason: "Ispravka na vežbama" };
+     const correction = { changes: [entry] };
+     assert.equal((await api(url, { method: "PATCH", cookie: student, data: correction })).status, 403);
+     assert.equal((await api(url, { method: "PATCH", cookie: admin, data: { changes: [{ ...entry, reason: " " }] } })).status, 400);
+     assert.equal((await api(url, { method: "PATCH", cookie: moderator, data: { changes: [{ ...entry, reason: " " }] } })).status, 400);
+     assert.equal((await api(url, { method: "PATCH", cookie: moderator, data: { changes: [entry, entry] } })).status, 400);
+     assert.equal((await api(url, { method: "PATCH", cookie: moderator, data: {
+       changes: [entry, { ...entry, studentId: outsiderId }],
+     } })).status, 404);
+     assert.equal(database.prepare("SELECT status FROM attendance WHERE class_id = ? AND student_id = ?").get(classId, studentId)?.status, "present");
+     assert.equal((await api(url, { method: "PATCH", cookie: moderator, data: {
+       changes: [entry, { ...entry, studentId: secondId, previous: "absent" }],
+     } })).status, 409);
+     assert.equal(database.prepare("SELECT status FROM attendance WHERE class_id = ? AND student_id = ?").get(classId, studentId)?.status, "present");
+     assert.equal((await api(url, { method: "PATCH", cookie: moderator, data: correction })).status, 200);
+     assert.equal((await api(url, { cookie: moderator })).value.find((item: { id: number }) => item.id === studentId).status, "absent");
+     assert.equal(database.prepare("SELECT previous FROM attendance_changes WHERE class_id = ? ORDER BY id DESC LIMIT 1").get(classId)?.previous, "present");
+     // A stale review cannot overwrite someone else's correction.
+     assert.equal((await api(url, { method: "PATCH", cookie: moderator, data: correction })).status, 409);
+     const auditCount = database.prepare("SELECT count(*) AS n FROM attendance_changes WHERE class_id = ?").get(classId)?.n;
+     assert.equal((await api(url, { method: "PATCH", cookie: moderator, data: { changes: [
+       { ...entry, previous: "absent", status: "present" }, { ...entry, studentId: secondId },
+     ] } })).status, 200);
+     assert.equal(Number(database.prepare("SELECT count(*) AS n FROM attendance_changes WHERE class_id = ?").get(classId)?.n), Number(auditCount) + 2);
+     const stats = await api(`/statistics?from=${date}&to=${date}&group=C4`, { cookie: admin });
+     assert.equal(stats.value[0].absent, 1);
+     // Administrator may correct attendance, too; stale reviews still cannot overwrite it.
+     assert.equal((await api(url, { method: "PATCH", cookie: admin, data: { changes: [
+       { ...entry, studentId: secondId, previous: "absent", status: "present" },
+     ] } })).status, 200);
+
+     const assistantId = Number(database.prepare(`INSERT INTO users
+       (username, first_name, last_name, role, department, credential, activated)
+       SELECT 'assistant-test', 'Test', 'Asistent', role, department, credential, activated FROM users WHERE id = ? RETURNING id`)
+       .get(moderatorId)?.id);
+     const assistant = (await api("/auth/login", { method: "POST",
+       data: { username: "assistant-test", password: "moderator-test-password" } })).cookie!;
+     const context = { subjectId, academicYear: futureYear };
+     const teamData = { ...context, userId: assistantId, profesor: false };
+     assert.equal((await api("/organization/team", { method: "POST", cookie: moderator, data: teamData })).status, 200);
+     assert.equal((await api(`/organization?academicYear=${futureYear}`, { cookie: assistant })).status, 403);
+     assert.equal((await api(`/organization?academicYear=${futureYear}&subject=${subjectId}`, { cookie: moderator })).status, 200);
+     assert.equal((await api("/organization/team", { method: "POST", cookie: assistant, data: teamData })).status, 403);
+     assert.equal((await api("/organization/team", { method: "DELETE", cookie: assistant, data: teamData })).status, 403);
+     assert.equal((await api("/admin/moderators", { method: "POST", cookie: assistant, data: teamData })).status, 403);
+     assert.equal((await api("/admin/moderators", { method: "DELETE", cookie: assistant, data: teamData })).status, 403);
+     assert.equal((await api("/organization/team", {
+       method: "POST", cookie: moderator, data: { ...teamData, profesor: true },
+     })).status, 200);
+     assert.equal((await api(`/organization?academicYear=${futureYear}`, { cookie: assistant })).status, 200);
+     assert.equal((await api("/organization/team", { method: "POST", cookie: moderator, data: teamData })).status, 200);
+     assert.equal((await api(`/organization?academicYear=${futureYear}`, { cookie: assistant })).status, 403);
+     const ruleData = { ...context, minimumP: null, minimumV: 70 };
+     for (const path of ["/organization/rules", "/admin/rules"]) {
+       assert.equal((await api(path, { method: "PATCH", cookie: admin, data: ruleData })).status, 403);
+       assert.equal((await api(path, { method: "PATCH", cookie: assistant, data: ruleData })).status, 403);
+     }
+     assert.equal((await api("/organization/rules", { method: "PATCH", cookie: moderator, data: { ...ruleData, subjectId: other.id } })).status, 403);
+     assert.equal((await api("/organization/rules", { method: "PATCH", cookie: moderator, data: { ...ruleData, academicYear: "2035/36" } })).status, 403);
+     const organization = await api(`/organization?academicYear=${futureYear}&subject=${subjectId}`, { cookie: moderator });
+     assert.equal(organization.value.subject.lecture_hours, 2);
+     assert.equal(organization.value.subject.exercise_hours, 2);
+     assert.equal(organization.value.subject.semester, "zimski");
+     assert.deepEqual(organization.value.groups.map((group: { code: string }) => group.code), ["C1", "C2", "C3", "C4", "C5", "C6", "C7"]);
+     const groupOptionsPath = `/classes/groups?subject=${subjectId}&academicYear=${encodeURIComponent(futureYear)}`;
+     assert.equal((await api(groupOptionsPath, { cookie: assistant })).status, 403);
+     assert.equal((await api(groupOptionsPath, { cookie: student })).status, 403);
+     assert.deepEqual((await api(groupOptionsPath, { cookie: admin })).value.groups, organization.value.groups);
+     assert.equal((await api("/classes", { method: "POST", cookie: admin, data: { ...fields, groups: ["A1"] } })).status, 400);
+     assert.equal((await api(`/classes/${classId}`, { method: "PATCH", cookie: moderator, data: { ...fields, groups: ["A1"] } })).status, 400);
+     assert.equal((await api("/classes", { method: "POST", cookie: assistant, data: fields })).status, 403);
+     assert.equal((await api(`/classes/${classId}`, { method: "PATCH", cookie: assistant, data: fields })).status, 403);
+     assert.equal((await api(`/classes/${classId}`, { method: "PATCH", cookie: moderator, data: { ...fields, subjectId: other.id } })).status, 403);
+     assert.equal((await api(url, { cookie: assistant })).status, 200);
+     assert.equal((await api(`/classes/${foreignClass.id}/attendance`, { cookie: assistant })).status, 403);
+     assert.equal((await api(`/statistics?from=${date}&to=${date}&subject=${subjectId}`, { cookie: assistant })).status, 200);
+     assert.equal((await api(`/statistics?from=${date}&to=${date}&subject=${other.id}`, { cookie: assistant })).status, 403);
+     assert.equal((await api(`/statistics?from=${date}&to=${date}&subject=${subjectId}`, { cookie: student })).status, 403);
+     assert.equal((await api(`/statistics?from=${date}&to=${date}&subject=${subjectId}&academicYear=2035/36`, { cookie: moderator })).status, 403);
+
+     const from = localDate(new Date(Date.parse(`${date}T12:00:00Z`) + 7 * 86_400_000));
+     const to = localDate(new Date(Date.parse(`${from}T12:00:00Z`) + 14 * 86_400_000));
+     const slotData = { ...context, kind: "V", weekday: ((new Date(`${from}T00:00:00Z`).getUTCDay() + 6) % 7) + 1,
+       start: "10:15", duration: 105, teacherId: moderatorId, groups: ["C4"], room: "Org A", from, to };
+     assert.equal((await api("/organization/slots", { method: "POST", cookie: assistant, data: slotData })).status, 403);
+     assert.equal((await api("/organization/slots", { method: "POST", cookie: moderator, data: { ...slotData, subjectId: other.id } })).status, 403);
+     const slotCount = database.prepare("SELECT count(*) AS n FROM weekly_slots").get()?.n;
+     for (const cookie of [admin, moderator]) {
+       const invalidGroup = await api("/organization/slots", { method: "POST", cookie,
+         data: { ...slotData, groups: ["A1"], confirmConflicts: true } });
+       assert.equal(invalidGroup.status, 400);
+       assert.match(invalidGroup.value.error, /nisu dodeljene ovom predmetu/);
+     }
+     assert.equal(database.prepare("SELECT count(*) AS n FROM weekly_slots").get()?.n, slotCount);
+     const slot = await api("/organization/slots", { method: "POST", cookie: moderator, data: slotData });
+     assert.equal(slot.status, 200, JSON.stringify(slot.value));
+     assert.equal(slot.value.saved, true, JSON.stringify(slot.value));
+     assert.equal(slot.value.instances, 3);
+     const anotherGroup = await api("/organization/slots", { method: "POST", cookie: moderator, data: {
+       ...slotData, groups: ["C5"], teacherId: assistantId, room: "Org B",
+     } });
+     assert.equal(anotherGroup.value.saved, true, JSON.stringify(anotherGroup.value));
+     for (const change of [
+       { groups: ["C4"], teacherId: assistantId, room: "Org C" },
+       { groups: ["C6"], teacherId: moderatorId, room: "Org C" },
+       { groups: ["C6"], teacherId: assistantId, room: "Org A" },
+     ]) {
+       const conflict = await api("/organization/slots", { method: "POST", cookie: moderator, data: { ...slotData, ...change } });
+       assert.equal(conflict.value.saved, false);
+       assert(conflict.value.warnings.length > 0);
+     }
+     const confirmedConflict = await api("/organization/slots", { method: "POST", cookie: moderator, data: { ...slotData, confirmConflicts: true } });
+     assert.equal(confirmedConflict.value.saved, true);
+     assert.equal((await api("/organization/slots", { method: "DELETE", cookie: moderator,
+       data: { ...context, id: confirmedConflict.value.id } })).status, 200);
+
+     const beforeEvidence = database.prepare("SELECT * FROM attendance WHERE class_id = ? ORDER BY student_id").all(classId);
+     const beforeAudit = database.prepare("SELECT * FROM attendance_changes WHERE class_id = ? ORDER BY id").all(classId);
+     const statsPath = `/statistics?from=${date}&to=${to}&subject=${subjectId}&academicYear=${encodeURIComponent(futureYear)}`;
+     assert.equal((await api("/organization/rules", { method: "PATCH", cookie: moderator, data: ruleData })).status, 200);
+     const afterRule = (await api(statsPath, { cookie: assistant })).value.find((item: { kind: string }) => item.kind === "V");
+     const studentRule = afterRule.students.find((item: { id: number }) => item.id === studentId);
+     assert.equal(studentRule.planned, 4);
+     assert.equal(studentRule.required, 3);
+     assert.equal(studentRule.percentage, 25);
+     assert.equal(studentRule.meetsMinimum, false);
+     assert.equal((await api("/organization/rules", { method: "PATCH", cookie: moderator,
+       data: { ...ruleData, minimumV: 20 } })).status, 200);
+     const changedRule = (await api(statsPath, { cookie: assistant })).value.find((item: { kind: string }) => item.kind === "V");
+     assert.equal(changedRule.students.find((item: { id: number }) => item.id === studentId).meetsMinimum, true);
+     const history = await api("/history", { cookie: student });
+     assert.equal(history.status, 200, JSON.stringify(history.value));
+     assert.equal(history.value.find((item: { academic_year: string }) => item.academic_year === futureYear).exercises.required, 1);
+     assert.deepEqual(database.prepare("SELECT * FROM attendance WHERE class_id = ? ORDER BY student_id").all(classId), beforeEvidence);
+     assert.deepEqual(database.prepare("SELECT * FROM attendance_changes WHERE class_id = ? ORDER BY id").all(classId), beforeAudit);
+     assert.equal(database.prepare("SELECT minimum_percent_v FROM subject_rules WHERE subject_id = ? AND academic_year = ?").get(subjectId, winter.year)?.minimum_percent_v, null);
+     // A historical instance attached to a recurring slot must survive editing and removal.
+     database.prepare("UPDATE classes SET weekly_slot_id = ? WHERE id = ?").run(slot.value.id, classId);
+     const editedSlot = await api("/organization/slots", { method: "POST", cookie: moderator,
+       data: { ...slotData, id: slot.value.id, start: "14:15", room: "Org edited" } });
+     assert.equal(editedSlot.value.saved, true, JSON.stringify(editedSlot.value));
+     assert.deepEqual(database.prepare("SELECT * FROM attendance WHERE class_id = ? ORDER BY student_id").all(classId), beforeEvidence);
+     assert.equal((await api("/organization/slots", { method: "DELETE", cookie: assistant, data: { ...context, id: slot.value.id } })).status, 403);
+     assert.equal((await api("/organization/slots", { method: "DELETE", cookie: admin, data: { ...context, id: slot.value.id } })).status, 200);
+     assert.deepEqual(database.prepare("SELECT * FROM attendance WHERE class_id = ? ORDER BY student_id").all(classId), beforeEvidence);
+     assert.equal((await api(`/admin/students/${studentId}/group`, {
+       method: "PATCH", cookie: admin, data: { group: "C5" },
+     })).status, 200);
+     assert.deepEqual(database.prepare("SELECT * FROM attendance WHERE class_id = ? ORDER BY student_id").all(classId), beforeEvidence);
+     assert.deepEqual(database.prepare("SELECT * FROM attendance_changes WHERE class_id = ? ORDER BY id").all(classId), beforeAudit);
+     const holiday = localDate(new Date(Date.parse(`${from}T12:00:00Z`) + 86_400_000));
+     assert.equal((await api("/calendar", { method: "POST", cookie: admin, data: { date: holiday, name: "Test dan" } })).status, 200);
+     assert.equal((await api("/calendar", { method: "DELETE", cookie: admin, data: { date: holiday } })).status, 200);
+     assert.equal((await api("/organization/team", { method: "DELETE", cookie: moderator, data: teamData })).status, 200);
+     assert.equal((await api(url, { cookie: assistant })).status, 403);
+     assert.equal(Number(database.prepare(`SELECT count(*) AS n FROM classes c JOIN subjects s ON s.id = c.subject_id
+       WHERE s.name = 'Teorija sistema' AND c.end_at - c.start_at = 2700000`).get()?.n), 0);
+     database.prepare("UPDATE classes SET cancelled = 1, end_at = ? WHERE id = ?").run(Date.now() + 60_000, classId);
+     assert.equal((await api(qrUrl, { method: "POST", cookie: moderator })).status, 409);
+     assert.equal((await api(url, { method: "POST", cookie: student, data: { token: currentToken } })).status, 409);
+     // Explicit subject/year/type assignments work even without a timetable catalogue.
+     const customSubjectId = Number(database.prepare("INSERT INTO subjects (name) VALUES ('Test grupa po tipu') RETURNING id").get()?.id);
+     database.prepare("INSERT INTO enrollments VALUES (?, ?, ?, 'Test grupe')").run(studentId, customSubjectId, futureYear);
+     database.prepare("INSERT INTO enrollment_groups VALUES (?, ?, ?, 'P', 'C4')").run(studentId, customSubjectId, futureYear);
+     database.prepare("INSERT INTO enrollment_groups VALUES (?, ?, ?, 'V', 'C5')").run(studentId, customSubjectId, futureYear);
+     database.prepare("INSERT INTO moderators VALUES (?, ?, ?, 1)").run(moderatorId, customSubjectId, futureYear);
+     const customPath = `/classes/groups?subject=${customSubjectId}&academicYear=${encodeURIComponent(futureYear)}`;
+     const customOptions = (await api(customPath, { cookie: admin })).value.groups;
+     assert.deepEqual(customOptions.map((group: { code: string; kinds: string[] }) => ({ code: group.code, kinds: group.kinds })), [
+       { code: "C4", kinds: ["P"] }, { code: "C5", kinds: ["V"] },
+     ]);
+     assert.deepEqual((await api(`/classes/groups?subject=${customSubjectId}&academicYear=2035/36`, { cookie: admin })).value.groups, []);
+     assert.equal((await api("/organization/slots", { method: "POST", cookie: admin,
+       data: { ...slotData, subjectId: customSubjectId, kind: "P", groups: ["C5"] } })).status, 400);
+     assert.equal((await api("/organization/slots", { method: "POST", cookie: admin,
+       data: { ...slotData, subjectId: customSubjectId, kind: "V", groups: ["C4"] } })).status, 400);
+     const customSlot = await api("/organization/slots", { method: "POST", cookie: admin,
+       data: { ...slotData, subjectId: customSubjectId, kind: "P", groups: ["C4"], start: "20:00", room: "Test grupe" } });
+     assert.equal(customSlot.value.saved, true, JSON.stringify(customSlot.value));
+     assert.equal((await api("/organization/slots", { method: "DELETE", cookie: admin,
+       data: { subjectId: customSubjectId, academicYear: futureYear, id: customSlot.value.id } })).status, 200);
+     // An administrator changes one subject-year group, not the student's other groups or past attendance.
+     database.exec(`INSERT INTO groups VALUES ('G1I1', 1, 'ISiT', NULL), ('G1I2', 1, 'ISiT', NULL),
+       ('G2I1', 2, 'ISiT', NULL), ('G2M1', 2, 'MiO', NULL), ('G3I1', 3, 'ISiT', NULL)`);
+     database.prepare("UPDATE users SET program = 'ISiT', group_code = 'G2I1' WHERE id = ?").run(studentId);
+     database.prepare("INSERT INTO student_year_groups VALUES (?, ?, 1, 'G1I1'), (?, ?, 2, 'G2I1')")
+       .run(studentId, futureYear, studentId, futureYear);
+     database.prepare("INSERT INTO subject_study_years VALUES (?, 'ISiT', 1), (?, 'ISiT', 2)").run(subjectId, other.id);
+     database.prepare("INSERT OR IGNORE INTO enrollments VALUES (?, ?, ?, 'Test druge godine')").run(studentId, other.id, futureYear);
+     for (const [course, groupCode] of [[subjectId, "G1I1"], [other.id, "G2I1"]] as const) for (const kind of ["P", "V"]) {
+       database.prepare(`INSERT INTO enrollment_groups VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(student_id, subject_id, academic_year, kind) DO UPDATE SET group_code = excluded.group_code`)
+         .run(studentId, course, futureYear, kind, groupCode);
+     }
+     const newClass = (course: number, groupCode: string, offset: number) => {
+       const start = Date.now() + offset * 86_400_000;
+       const id = Number(database.prepare(`INSERT INTO classes (subject_id, academic_year, kind, date, start_at, end_at, room)
+         VALUES (?, ?, 'V', ?, ?, ?, 'Grupe test') RETURNING id`).get(course, futureYear, date, start, start + 6_300_000)?.id);
+       database.prepare("INSERT INTO class_groups VALUES (?, ?)").run(id, groupCode);
+       return id;
+     };
+     const firstYearClass = newClass(subjectId, "G1I2", 4);
+     const secondYearClass = newClass(other.id, "G2I1", 5);
+     database.prepare("INSERT INTO attendance (class_id, student_id, tracked, group_code) VALUES (?, ?, 1, 'G2I1')").run(secondYearClass, studentId);
+     const secondYearBefore = database.prepare("SELECT * FROM attendance WHERE class_id = ? AND student_id = ?").get(secondYearClass, studentId);
+     const historicalBeforeMove = database.prepare("SELECT * FROM attendance WHERE class_id = ? ORDER BY student_id").all(classId);
+     const move = await api(`/admin/students/${studentId}/group`, {
+       method: "PATCH", cookie: admin, data: { group: "G1I2", academicYear: futureYear },
+     });
+     assert.equal(move.status, 200, JSON.stringify(move.value));
+     assert.equal(database.prepare("SELECT group_code FROM student_year_groups WHERE student_id = ? AND study_year = 1").get(studentId)?.group_code, "G1I2");
+     assert.equal(database.prepare("SELECT group_code FROM student_year_groups WHERE student_id = ? AND study_year = 2").get(studentId)?.group_code, "G2I1");
+     assert.equal(database.prepare("SELECT group_code FROM attendance WHERE class_id = ? AND student_id = ?").get(firstYearClass, studentId)?.group_code, "G1I2");
+     assert.deepEqual(database.prepare("SELECT * FROM attendance WHERE class_id = ? AND student_id = ?").get(secondYearClass, studentId), secondYearBefore);
+     assert.deepEqual(database.prepare("SELECT * FROM attendance WHERE class_id = ? ORDER BY student_id").all(classId), historicalBeforeMove);
+     assert.equal((await api(`/admin/students/${studentId}/group`, {
+       method: "PATCH", cookie: admin, data: { group: "G2M1", academicYear: futureYear },
+     })).status, 409);
+     assert.equal((await api(`/admin/students/${studentId}/group`, {
+       method: "PATCH", cookie: admin, data: { group: "G3I1", academicYear: futureYear },
+     })).status, 409);
+     assert.equal((await api("/me", { cookie: student })).value.year_groups.length, 2);
+     assert.equal((await api("/auth/logout", { method: "POST", cookie: student })).status, 200);
+     assert.equal((await api("/me", { cookie: student })).status, 401);
+     // Test passwords are an explicit seed operation, not a weaker activation policy.
+     const seedData = join(directory, "seed-data");
+     mkdirSync(seedData);
+     writeFileSync(join(seedData, "nastavnici.csv"), `id_nastavnika,ime,prezime,sifra_katedre,email,zvanje
+TEST-STAFF,Test,Nastavnik,MVP-K15,test-staff@example.com,Redovni profesor
+`);
+     writeFileSync(join(seedData, "predmeti.csv"), "sifra_predmeta,naziv_u_rasporedu\n");
+     writeFileSync(join(seedData, "moderatori.csv"), "id_nastavnika,sifra_predmeta,skolska_godina\n");
+     writeFileSync(join(seedData, "studenti.csv"), "broj_indeksa,ime,prezime,smer\n");
+     writeFileSync(join(seedData, "upisani_predmeti.csv"), "broj_indeksa,sifra_predmeta,skolska_godina,izvor\n");
+     writeFileSync(join(seedData, "nastavni_plan.csv"), "program,godina_studija,sifra_predmeta\n");
+     execFileSync(process.execPath, ["scripts/seed.ts", "--test-passwords"], {
+       env: { ...env, SEED_DATA_DIR: seedData, SEED_ASSIGNMENTS_REPORT: "" }, stdio: "pipe",
+     });
+     const testAdmin = await api("/auth/login", { method: "POST", data: { username: "admin", password: "admin" } });
+     assert.equal(testAdmin.status, 200);
+     assert.equal((await api("/auth/login", { method: "POST", data: { username: "student", password: "student" } })).status, 200);
+     assert.equal((await api("/auth/login", { method: "POST", data: { username: "moderator", password: "moderator" } })).status, 200);
+     const testStaff = await api("/auth/login", { method: "POST", data: { username: "TEST-STAFF", password: "moderator" } });
+     assert.equal(testStaff.status, 200);
+     assert.equal((await api(`/organization?academicYear=${winter.year}`, { cookie: testStaff.cookie })).status, 403);
+     assert.equal((await api("/me", { cookie: admin })).status, 401);
+     const reactivation = execFileSync(process.execPath, ["scripts/reactivate-user.ts", "TEST-STAFF"], { env, encoding: "utf8" });
+     const activationCode = /^TEST-STAFF: (\S+)$/m.exec(reactivation)?.[1];
+     assert(activationCode);
+     assert.equal((await api("/me", { cookie: testStaff.cookie })).status, 401);
+     assert.equal((await api("/me", { cookie: testAdmin.cookie })).status, 200);
+     assert.equal((await api("/auth/login", { method: "POST", data: { username: "TEST-STAFF", password: "moderator" } })).status, 401);
+     assert.equal((await api("/auth/login", { method: "POST", data: { username: "TEST-STAFF", password: activationCode } })).status, 403);
+     assert.equal((await api("/auth/register", { method: "POST",
+       data: { username: "TEST-STAFF", password: activationCode, newPassword: "moderator" } })).status, 400);
+     assert.equal((await api("/auth/register", { method: "POST",
+       data: { username: "TEST-STAFF", password: activationCode, newPassword: "staff-test-password" } })).status, 200);
   } finally {
     const exit = once(server, "exit");
     server.kill();
