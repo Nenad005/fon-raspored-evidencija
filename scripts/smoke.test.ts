@@ -19,23 +19,25 @@ test("aktivacija, uloge, zakazivanje i ispravka evidencije", { timeout: 30_000 }
   const port = address.port;
   await new Promise<void>((resolve) => portProbe.close(() => resolve()));
   const base = `http://127.0.0.1:${port}`;
+  const browserOrigin = process.env.APP_PUBLIC_ORIGIN || base;
   const seed = execFileSync(process.execPath, ["scripts/seed.ts"], { env, encoding: "utf8" });
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start",
     "--hostname", "127.0.0.1", "--port", String(port)], { env, stdio: "ignore" });
   const database = new DatabaseSync(env.APP_DB);
 
-  async function api(path: string, { method = "GET", cookie, data }: {
-    method?: string; cookie?: string; data?: Record<string, unknown>;
+  async function api(path: string, { method = "GET", cookie, data, origin = browserOrigin }: {
+    method?: string; cookie?: string; data?: Record<string, unknown>; origin?: string;
   } = {}) {
     const response = await fetch(`${base}/api${path}`, {
       method,
       headers: { ...(cookie ? { cookie } : {}),
-        ...(method === "GET" ? {} : { "Content-Type": "application/json" }) },
+        ...(method === "GET" ? {} : { "Content-Type": "application/json", Origin: origin }) },
       body: method === "GET" ? undefined : JSON.stringify(data ?? {}),
     });
     return {
       status: response.status, value: await response.json(),
       cookie: response.headers.get("set-cookie")?.split(";")[0],
+      secureCookie: /;\s*Secure(?:;|$)/i.test(response.headers.get("set-cookie") ?? ""),
     };
   }
 
@@ -55,6 +57,7 @@ test("aktivacija, uloge, zakazivanje i ispravka evidencije", { timeout: 30_000 }
       });
       assert.equal(result.status, 200);
       assert(result.cookie);
+      assert.equal(result.secureCookie, new URL(browserOrigin).protocol === "https:");
       return result.cookie;
     }
 
@@ -65,6 +68,11 @@ test("aktivacija, uloge, zakazivanje i ispravka evidencije", { timeout: 30_000 }
     const admin = await activate("admin");
     const student = await activate("student");
     const moderator = await activate("moderator");
+    const wrongScheme = new URL(browserOrigin);
+    wrongScheme.protocol = wrongScheme.protocol === "https:" ? "http:" : "https:";
+    assert.equal((await api("/me", {
+      method: "PATCH", cookie: student, origin: wrongScheme.origin, data: { email: "test@example.com" },
+    })).status, 403);
     const calendar = await api("/calendar?year=2026", { cookie: student });
     assert.equal(calendar.status, 200);
     const calendarDays = new Map<string, { name: string; activity: string }>(

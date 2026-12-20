@@ -3,6 +3,18 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "./prisma";
 
+function configuredOrigin(value?: string) {
+  if (!value) return undefined;
+  const url = URL.parse(value);
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.pathname !== "/" ||
+    url.username || url.password || url.search || url.hash) {
+    throw new Error("APP_PUBLIC_ORIGIN mora biti HTTP(S) adresa bez putanje, npr. https://raspored.example.com.");
+  }
+  return url;
+}
+
+const publicOrigin = configuredOrigin(process.env.APP_PUBLIC_ORIGIN);
+
 export type Role = "student" | "admin" | "moderator";
 export type User = {
   id: number; username: string; first_name: string; last_name: string; email: string;
@@ -55,7 +67,8 @@ export async function sessionResponse(request: NextRequest, id?: number) {
     ]);
   }
   response.cookies.set("fon_session", token, {
-    maxAge, secure: request.nextUrl.protocol === "https:", httpOnly: true, sameSite: "lax", path: "/",
+    maxAge, secure: (publicOrigin?.protocol ?? request.nextUrl.protocol) === "https:",
+    httpOnly: true, sameSite: "lax", path: "/",
   });
   return response;
 }
@@ -70,7 +83,8 @@ export function api<T extends unknown[]>(handler: (request: NextRequest, ...args
     try {
       if (!["GET", "HEAD"].includes(request.method)) {
         const origin = request.headers.get("origin");
-        if (origin && new URL(origin).host !== request.headers.get("host")) {
+        const directOrigin = URL.parse(`${request.nextUrl.protocol}//${request.headers.get("host") ?? ""}`)?.origin;
+        if (origin && origin !== (publicOrigin?.origin ?? directOrigin)) {
           fail(403, "Zahtev sa drugog sajta nije dozvoljen.");
         }
         if (!request.headers.get("content-type")?.startsWith("application/json")) {

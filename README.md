@@ -53,6 +53,38 @@ Za korišćenje postojeće lokalne baze sa nalozima, zaustavi lokalni proces i p
 Istu vrednost koristi i pri sledećem pokretanju. Privatni `data/` i `var/` nisu
 deo Docker slike.
 
+### Kućni server iza Nginx Proxy Managera
+
+Isti `Dockerfile` i `compose.prod.yaml` rade lokalno i na Linux serveru. Docker
+gradi sliku za arhitekturu mašine na kojoj izvršavaš build. Na Macu ne moraš
+da postavljaš domen ni dodatne mreže; aplikacija je na `http://localhost:3001`.
+
+Na kućnom serveru, u kloniranom repozitorijumu, napravi `.env`:
+
+```dotenv
+PROD_BIND=192.168.1.106
+PROD_PORT=3001
+APP_PUBLIC_ORIGIN=https://moj-raspored.duckdns.org
+```
+
+Zameni primer domena stvarnim DuckDNS nazivom. `APP_PUBLIC_ORIGIN` je adresa
+koju vidi pregledač, uključujući `https://`. Aplikacija je koristi za proveru
+porekla zahteva i za `Secure` kolačić, iako NPM do aplikacije ide preko HTTP-a.
+Taj `.env` ostaje na serveru i ne ulazi u Git ni Docker sliku.
+
+```sh
+docker compose -f compose.prod.yaml up --build -d
+docker compose -f compose.prod.yaml exec app npm run db:seed  # samo za novu bazu
+```
+
+U NPM-u usmeri taj domen na **`http://192.168.1.106:3001`**. Za pristup samo iz
+kuće ili kroz WireGuard, u Pi-hole-u dodaj lokalni zapis za domen na
+`192.168.1.106`, kao za Penpot. Port `3001` je samo odredište za proxy na LAN-u.
+
+Posle `git pull`, ponovi `docker compose -f compose.prod.yaml up --build -d`.
+SQLite volumen ostaje isti. Novi server ima sopstvenu bazu; lokalni nalozi i
+evidencija stižu na njega samo ako preneseš SQLite rezervnu kopiju.
+
 ## Lokalni uvoz stvarnog studentskog naloga
 
 Neobavezni `data/` sadrži privatne izvoze i ne ulazi u Git. Ako su dostupni
