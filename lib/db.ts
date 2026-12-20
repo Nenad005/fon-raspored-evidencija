@@ -1,10 +1,10 @@
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { databasePath } from "./database-path.ts";
 
-const filename = resolve(process.env.APP_DB || "var/evidencija.sqlite");
-mkdirSync(dirname(filename), { recursive: true });
-export const db = new DatabaseSync(filename);
+mkdirSync(dirname(databasePath), { recursive: true });
+export const db = new DatabaseSync(databasePath);
 db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
 
 export function transaction<T>(operation: () => T): T {
@@ -34,3 +34,9 @@ export const get = <T>(sql: string, ...values: SQLInputValue[]) =>
   db.prepare(sql).get(...values) as T | undefined;
 export const run = (sql: string, ...values: SQLInputValue[]) =>
   db.prepare(sql).run(...values);
+
+export function assignStudent(studentId: number, now: number, futureOnly = false) {
+  run(`INSERT OR IGNORE INTO attendance (class_id, student_id, tracked, group_code)
+    SELECT class_id, student_id, start_at >= ?, group_code FROM class_members
+    WHERE student_id = ? AND (? = 0 OR start_at > ?)`, now, studentId, Number(futureOnly), now);
+}

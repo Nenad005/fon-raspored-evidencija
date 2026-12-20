@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { run } from "../../../lib/db";
-import { api, body, requireUser } from "../../../lib/http";
+import { prisma } from "../../../lib/prisma";
+import { api, body, currentUser, requireUser } from "../../../lib/http";
 
-export const GET = api((request) => requireUser(request));
+export const GET = api((request) => request.nextUrl.searchParams.has("optional") ? currentUser(request) : requireUser(request));
 export const PATCH = api(async (request) => {
-  const user = requireUser(request);
+  const user = await requireUser(request);
   const fields = await body(request, z.object({ email: z.union([z.email().max(150), z.literal("")]) }));
-  run("UPDATE users SET email = ? WHERE id = ?", fields.email, user.id);
+  await prisma.user.update({ where: { id: user.id }, data: fields });
   return { ...user, email: fields.email };
 });

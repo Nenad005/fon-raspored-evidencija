@@ -1,31 +1,33 @@
 import { z } from "zod";
-import { all, get, run, transaction } from "../../../lib/db";
+import { prisma } from "../../../lib/prisma";
 import { validDate } from "../../../lib/dates";
 import { api, body, fail, requireUser } from "../../../lib/http";
 
 const dateField = z.string().refine(validDate);
 
-export const GET = api((request) => {
-  requireUser(request);
+export const GET = api(async (request) => {
+  await requireUser(request);
   const year = z.string().regex(/^\d{4}$/).parse(request.nextUrl.searchParams.get("year"));
-  return all("SELECT * FROM non_teaching_days WHERE date BETWEEN ? AND ? ORDER BY date", `${year}-01-01`, `${year}-12-31`);
+  return prisma.nonTeachingDay.findMany({
+    where: { date: { gte: `${year}-01-01`, lte: `${year}-12-31` } }, orderBy: { date: "asc" },
+  });
 });
 
 export const POST = api(async (request) => {
-  requireUser(request, "admin");
+  await requireUser(request, "admin");
   const { date, name } = await body(request, z.object({ date: dateField, name: z.string().trim().min(1).max(150) }));
-  return transaction(() => {
-    if (get("SELECT id FROM classes WHERE date = ? AND cancelled = 0 LIMIT 1", date)) {
+  return prisma.$transaction(async (tx) => {
+    if (await tx.classSession.findFirst({ where: { date, cancelled: 0 }, select: { id: true } })) {
       return fail(409, "Prvo pomeri ili otkaži zakazane časove za taj dan.");
     }
-    run(`INSERT INTO non_teaching_days VALUES (?, ?) ON CONFLICT(date) DO UPDATE SET name = excluded.name`, date, name);
+    await tx.nonTeachingDay.upsert({ where: { date }, create: { date, name }, update: { name } });
     return { ok: true };
   });
 });
 
 export const DELETE = api(async (request) => {
-  requireUser(request, "admin");
+  await requireUser(request, "admin");
   const { date } = await body(request, z.object({ date: dateField }));
-  run("DELETE FROM non_teaching_days WHERE date = ?", date);
+  await prisma.nonTeachingDay.deleteMany({ where: { date } });
   return { ok: true };
 });

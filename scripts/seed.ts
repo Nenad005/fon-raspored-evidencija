@@ -1,8 +1,7 @@
-import { all, get, run, transaction } from "../lib/db.ts";
+import { all, assignStudent, get, run, transaction } from "../lib/db.ts";
 import { dates, instant, winter } from "../lib/dates.ts";
 import { newActivation } from "../lib/credentials.ts";
 import { readSnapshot } from "../lib/snapshot.ts";
-import { assignStudent } from "../lib/schedule.ts";
 
 const snapshot = readSnapshot();
 const days = ["nedelja", "ponedeljak", "utorak", "sreda", "četvrtak", "petak", "subota"];

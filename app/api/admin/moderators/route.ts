@@ -1,25 +1,29 @@
 import { z } from "zod";
-import { get, run, transaction } from "../../../../lib/db";
+import { prisma } from "../../../../lib/prisma";
 import { api, body, fail, requireUser } from "../../../../lib/http";
 
 const fields = z.object({ userId: z.number().int().positive(), subjectId: z.number().int().positive() });
 
 export const POST = api(async (request) => {
-  requireUser(request, "admin");
+  await requireUser(request, "admin");
   const { userId, subjectId } = await body(request, fields);
-  return transaction(() => {
-    if (!get(`SELECT 1 FROM users u JOIN subjects s ON u.department = s.department
-      WHERE u.id = ? AND s.id = ? AND u.role = 'moderator'`, userId, subjectId)) {
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.findFirst({ where: { id: userId, role: "moderator" } });
+    const subject = await tx.subject.findUnique({ where: { id: subjectId } });
+    if (!user?.department || subject?.department !== user.department) {
       return fail(409, "Moderator mora biti sa iste katedre kao i predmet.");
     }
-    run("INSERT OR IGNORE INTO moderators VALUES (?, ?)", userId, subjectId);
+    const assignment = { user_id: userId, subject_id: subjectId };
+    await tx.moderator.upsert({
+      where: { user_id_subject_id: assignment }, create: assignment, update: {},
+    });
     return { ok: true };
   });
 });
 
 export const DELETE = api(async (request) => {
-  requireUser(request, "admin");
+  await requireUser(request, "admin");
   const { userId, subjectId } = await body(request, fields);
-  run("DELETE FROM moderators WHERE user_id = ? AND subject_id = ?", userId, subjectId);
+  await prisma.moderator.deleteMany({ where: { user_id: userId, subject_id: subjectId } });
   return { ok: true };
 });

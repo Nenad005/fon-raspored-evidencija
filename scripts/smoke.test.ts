@@ -59,6 +59,9 @@ test("aktivacija, uloge, zakazivanje i ispravka evidencije", { timeout: 30_000 }
     }
 
     assert.equal((await api("/me")).status, 401);
+    const anonymous = await api("/me?optional");
+    assert.equal(anonymous.status, 200);
+    assert.equal(anonymous.value, null);
     const admin = await activate("admin");
     const student = await activate("student");
     const moderator = await activate("moderator");
@@ -77,11 +80,13 @@ test("aktivacija, uloge, zakazivanje i ispravka evidencije", { timeout: 30_000 }
     const date = localDate(new Date(Date.now() + 730 * 86_400_000));
     database.prepare("INSERT INTO enrollments VALUES (?, ?, ?, 'Test')").run(studentId, subjectId, academicYear(date));
     const fields = { subjectId, date, groups: ["C4"], kind: "V", start: "10:00", end: "12:00", room: "Demo" };
-    const created = await api("/classes", { method: "POST", cookie: admin, data: fields });
-    assert.equal(created.status, 201, JSON.stringify(created.value));
+    const submissions = await Promise.all([
+      api("/classes", { method: "POST", cookie: admin, data: fields }),
+      api("/classes", { method: "POST", cookie: admin, data: fields }),
+    ]);
+    assert.deepEqual(submissions.map((result) => result.status).sort(), [201, 409], JSON.stringify(submissions));
+    const created = submissions.find((result) => result.status === 201)!;
     const classId = created.value.id;
-    const conflict = await api("/classes", { method: "POST", cookie: admin, data: fields });
-    assert.equal(conflict.status, 409);
     const url = `/classes/${classId}/attendance`;
     assert.equal((await api(url, { method: "POST", cookie: student })).status, 409);
     database.prepare("UPDATE classes SET start_at = ?, end_at = ? WHERE id = ?")

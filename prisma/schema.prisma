@@ -1,0 +1,191 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Department {
+  code     String    @id
+  name     String
+  users    User[]
+  subjects Subject[]
+
+  @@map("departments")
+}
+
+model StudyGroup {
+  code        String            @id
+  year        Int
+  program     String
+  module      String?
+  users       User[]
+  classes     ClassGroup[]
+  attendance  Attendance[]
+  enrollments EnrollmentGroup[]
+
+  @@map("groups")
+}
+
+model User {
+  id          Int                @id @default(autoincrement())
+  username    String             @unique
+  first_name  String
+  last_name   String
+  email       String             @default("")
+  role        String
+  department  String?
+  group_code  String?
+  credential  String
+  activated   Int                @default(0)
+  office      Department?        @relation(fields: [department], references: [code])
+  group       StudyGroup?        @relation(fields: [group_code], references: [code])
+  sessions    AuthSession[]
+  enrollments Enrollment[]
+  moderation  Moderator[]
+  attendance  Attendance[]
+  changes     AttendanceChange[]
+
+  @@map("users")
+}
+
+model AuthSession {
+  token      String @id
+  user_id    Int
+  expires_at BigInt
+  user       User   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("auth_sessions")
+}
+
+model Subject {
+  id          Int            @id @default(autoincrement())
+  name        String         @unique
+  department  String?
+  office      Department?    @relation(fields: [department], references: [code])
+  enrollments Enrollment[]
+  rules       SubjectRule[]
+  moderators  Moderator[]
+  classes     ClassSession[]
+
+  @@map("subjects")
+}
+
+model Enrollment {
+  student_id     Int
+  subject_id     Int
+  academic_year  String
+  source         String
+  student        User              @relation(fields: [student_id], references: [id])
+  subject        Subject           @relation(fields: [subject_id], references: [id])
+  groupOverrides EnrollmentGroup[]
+
+  @@id([student_id, subject_id, academic_year])
+  @@index([subject_id], map: "enrollments_by_subject")
+  @@map("enrollments")
+}
+
+model EnrollmentGroup {
+  student_id    Int
+  subject_id    Int
+  academic_year String
+  kind          String
+  group_code    String
+  group         StudyGroup @relation(fields: [group_code], references: [code])
+  enrollment    Enrollment @relation(fields: [student_id, subject_id, academic_year], references: [student_id, subject_id, academic_year])
+
+  @@id([student_id, subject_id, academic_year, kind])
+  @@map("enrollment_groups")
+}
+
+model SubjectRule {
+  subject_id     Int
+  academic_year  String
+  lecture_hours  Int?
+  exercise_hours Int?
+  min_lectures   Int?
+  min_exercises  Int?
+  subject        Subject @relation(fields: [subject_id], references: [id])
+
+  @@id([subject_id, academic_year])
+  @@map("subject_rules")
+}
+
+model Moderator {
+  user_id    Int
+  subject_id Int
+  user       User    @relation(fields: [user_id], references: [id])
+  subject    Subject @relation(fields: [subject_id], references: [id])
+
+  @@id([user_id, subject_id])
+  @@map("moderators")
+}
+
+model NonTeachingDay {
+  date String @id
+  name String
+
+  @@map("non_teaching_days")
+}
+
+model ClassSession {
+  id            Int          @id @default(autoincrement())
+  source_key    String?      @unique
+  subject_id    Int
+  academic_year String
+  kind          String
+  date          String
+  start_at      BigInt
+  end_at        BigInt
+  room          String
+  cancelled     Int          @default(0)
+  subject       Subject      @relation(fields: [subject_id], references: [id])
+  groups        ClassGroup[]
+  attendance    Attendance[]
+
+  @@index([date, start_at], map: "classes_by_date")
+  @@map("classes")
+}
+
+model ClassGroup {
+  class_id   Int
+  group_code String
+  session    ClassSession @relation(fields: [class_id], references: [id])
+  group      StudyGroup   @relation(fields: [group_code], references: [code])
+
+  @@id([class_id, group_code])
+  @@map("class_groups")
+}
+
+model Attendance {
+  class_id   Int
+  student_id Int
+  tracked    Int
+  status     String?
+  group_code String?
+  session    ClassSession       @relation(fields: [class_id], references: [id])
+  student    User               @relation(fields: [student_id], references: [id])
+  group      StudyGroup?        @relation(fields: [group_code], references: [code])
+  changes    AttendanceChange[]
+
+  @@id([class_id, student_id])
+  @@index([student_id, class_id], map: "attendance_by_student")
+  @@map("attendance")
+}
+
+model AttendanceChange {
+  id         Int        @id @default(autoincrement())
+  class_id   Int
+  student_id Int
+  previous   String
+  status     String
+  reason     String
+  changed_by Int
+  changed_at BigInt
+  attendance Attendance @relation(fields: [class_id, student_id], references: [class_id, student_id])
+  moderator  User       @relation(fields: [changed_by], references: [id])
+
+  @@map("attendance_changes")
+}

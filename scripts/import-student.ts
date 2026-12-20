@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
 import { parse } from "csv-parse/sync";
-import { get, run, transaction } from "../lib/db.ts";
+import { assignStudent, get, run, transaction } from "../lib/db.ts";
 import { newActivation } from "../lib/credentials.ts";
 import { matchingGroups } from "../lib/groups.ts";
 import { readSnapshot } from "../lib/snapshot.ts";
-import { assignStudent } from "../lib/schedule.ts";
 
 const index = process.argv[2];
 if (!index) throw new Error("Upotreba: npm run db:student -- BROJ_INDEKSA [--nova-aktivacija]");

@@ -1,31 +1,32 @@
 import { z } from "zod";
-import { get, transaction } from "../../../../../../lib/db";
+import { Prisma, prisma } from "../../../../../../lib/prisma";
 import { api, body, fail, type IdContext, requireUser, routeId } from "../../../../../../lib/http";
-import { moveStudent } from "../../../../../../lib/schedule";
+import { attachClassMembers } from "../../../../../../lib/class-queries";
 
 export const PATCH = api(async (request, context: IdContext) => {
-  requireUser(request, "admin");
+  await requireUser(request, "admin");
   const id = await routeId(context);
   const { group } = await body(request, z.object({ group: z.string().min(1).max(10) }));
-  return transaction(() => {
+  return prisma.$transaction(async (tx) => {
     const now = Date.now();
-    const student = get<{ group_code: string | null }>(
-      "SELECT group_code FROM users WHERE role = 'student' AND id = ?", id,
-    );
+    const student = await tx.user.findFirst({ where: { id, role: "student" }, include: { group: true } });
     if (!student) return fail(404, "Student nije pronađen.");
-    if (!get("SELECT code FROM groups WHERE code = ?", group)) return fail(404, "Grupa ne postoji.");
+    const next = await tx.studyGroup.findUnique({ where: { code: group } });
+    if (!next) return fail(404, "Grupa ne postoji.");
     if (student.group_code === group) return { ok: true };
-    if (student.group_code && !get(`SELECT 1 FROM groups a JOIN groups b
-      ON a.year = b.year AND a.program = b.program AND a.module IS b.module
-      WHERE a.code = ? AND b.code = ?`, student.group_code, group)) {
+    if (student.group && (student.group.year !== next.year ||
+      student.group.program !== next.program || student.group.module !== next.module)) {
       return fail(409, "Nova grupa mora biti sa iste godine, smera i modula.");
     }
-    moveStudent(id, group, now);
-    if (get(`SELECT 1 FROM class_members a JOIN class_members b ON b.student_id = a.student_id AND b.class_id > a.class_id
+    await tx.user.update({ where: { id }, data: { group_code: group } });
+    const conflicts = await tx.$queryRaw<unknown[]>`SELECT 1 FROM class_members a
+      JOIN class_members b ON b.student_id = a.student_id AND b.class_id > a.class_id
       JOIN classes c1 ON c1.id = a.class_id JOIN classes c2 ON c2.id = b.class_id
-      WHERE a.student_id = ? AND c1.start_at > ? AND c2.start_at > ?
-        AND c1.cancelled = 0 AND c2.cancelled = 0 AND c1.start_at < c2.end_at AND c2.start_at < c1.end_at`,
-    id, now, now)) return fail(409, "Budući časovi se preklapaju u toj grupi.");
+      WHERE a.student_id = ${id} AND c1.start_at > ${now} AND c2.start_at > ${now}
+        AND c1.cancelled = 0 AND c2.cancelled = 0 AND c1.start_at < c2.end_at AND c2.start_at < c1.end_at LIMIT 1`;
+    if (conflicts.length) return fail(409, "Budući časovi se preklapaju u toj grupi.");
+    await tx.attendance.deleteMany({ where: { student_id: id, session: { start_at: { gt: BigInt(now) } } } });
+    await attachClassMembers(tx, Prisma.sql`student_id = ${id} AND start_at > ${now}`, now);
     return { ok: true };
   });
 });

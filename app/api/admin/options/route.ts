@@ -1,24 +1,44 @@
-import { all } from "../../../../lib/db";
+import { prisma } from "../../../../lib/prisma";
 import { winter } from "../../../../lib/dates";
 import { api, requireUser } from "../../../../lib/http";
 
-export const GET = api((request) => {
-  const user = requireUser(request, "admin", "moderator");
+const person = { id: true, first_name: true, last_name: true } as const;
+const nameOrder = [{ last_name: "asc" }, { first_name: "asc" }] as const;
+
+export const GET = api(async (request) => {
+  const user = await requireUser(request, "admin", "moderator");
   if (user.role === "moderator") {
-    return {
-      subjects: all(`SELECT s.id, s.name FROM moderators m JOIN subjects s ON s.id = m.subject_id
-        WHERE m.user_id = ? ORDER BY s.name`, user.id),
-    };
+    const subjects = await prisma.subject.findMany({
+      where: { moderators: { some: { user_id: user.id } } },
+      select: { id: true, name: true }, orderBy: { name: "asc" },
+    });
+    return { subjects };
   }
+  const [groups, subjects, students, moderators, assignments] = await Promise.all([
+    prisma.studyGroup.findMany({ orderBy: { year: "asc" } }),
+    prisma.subject.findMany({
+      orderBy: { name: "asc" },
+      include: { rules: { where: { academic_year: winter.year } } },
+    }),
+    prisma.user.findMany({
+      where: { role: "student" }, select: { ...person, username: true, group_code: true },
+      orderBy: [...nameOrder],
+    }),
+    prisma.user.findMany({
+      where: { role: "moderator" }, select: { ...person, department: true }, orderBy: [...nameOrder],
+    }),
+    prisma.moderator.findMany({
+      include: { subject: { select: { name: true } }, user: { select: person } },
+      orderBy: { subject: { name: "asc" } },
+    }),
+  ]);
   return {
-    groups: all("SELECT * FROM groups ORDER BY year, length(code), code"),
-    subjects: all(`SELECT s.*, r.min_lectures, r.min_exercises FROM subjects s
-      LEFT JOIN subject_rules r ON r.subject_id = s.id AND r.academic_year = ? ORDER BY s.name`, winter.year),
-    students: all(`SELECT id, username, first_name, last_name, group_code FROM users WHERE role = 'student'
-      ORDER BY last_name, first_name`),
-    moderators: all(`SELECT id, first_name, last_name, department FROM users WHERE role = 'moderator'
-      ORDER BY last_name, first_name`),
-    assignments: all(`SELECT m.user_id, m.subject_id, s.name, u.first_name, u.last_name
-      FROM moderators m JOIN users u ON u.id = m.user_id JOIN subjects s ON s.id = m.subject_id ORDER BY s.name`),
+    groups: groups.sort((a, b) => a.code.localeCompare(b.code, "sr", { numeric: true })),
+    subjects: subjects.map(({ rules, ...subject }) => ({
+      ...subject, min_lectures: rules[0]?.min_lectures ?? null, min_exercises: rules[0]?.min_exercises ?? null,
+    })),
+    students,
+    moderators,
+    assignments: assignments.map(({ user_id, subject_id, subject, user }) => ({ user_id, subject_id, ...subject, ...user })),
   };
 });

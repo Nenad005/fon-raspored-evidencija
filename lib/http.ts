@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { get, run } from "./db.ts";
+import { prisma } from "./prisma";
 
 export type Role = "student" | "admin" | "moderator";
 export type User = {
@@ -17,26 +17,42 @@ export const fail = (status: number, message: string): never => {
   throw new HttpError(status, message);
 };
 
-export function requireUser(request: NextRequest, ...roles: Role[]) {
-  const token = request.cookies.get("fon_session")?.value ?? "";
-  const user = get<User>(`SELECT u.id, username, first_name, last_name, email, role, group_code, department
-    FROM users u JOIN auth_sessions a ON a.user_id = u.id WHERE a.token = ? AND a.expires_at > ?`, token, Date.now());
+export async function currentUser(request: NextRequest): Promise<User | null> {
+  const token = request.cookies.get("fon_session")?.value;
+  if (!token) return null;
+  const session = await prisma.authSession.findFirst({
+    where: { token, expires_at: { gt: BigInt(Date.now()) } },
+    select: { user: { select: {
+      id: true, username: true, first_name: true, last_name: true, email: true,
+      role: true, group_code: true, department: true,
+    } } },
+  });
+  return session ? { ...session.user, role: session.user.role as Role } : null;
+}
+
+export async function requireUser(request: NextRequest, ...roles: Role[]): Promise<User> {
+  const user = await currentUser(request);
   if (!user) return fail(401, "Potrebno je da se prijaviš.");
   if (roles.length && !roles.includes(user.role)) return fail(403, "Nemaš dozvolu za ovu akciju.");
   return user;
 }
 
 export function ok(value: unknown, status = 200) {
-  return NextResponse.json(value, { status, headers: { "Cache-Control": "no-store" } });
+  return new NextResponse(JSON.stringify(value, (_, field) => typeof field === "bigint" ? Number(field) : field), {
+    status, headers: { "Cache-Control": "no-store", "Content-Type": "application/json" },
+  });
 }
 
-export function sessionResponse(request: NextRequest, id?: number) {
+export async function sessionResponse(request: NextRequest, id?: number) {
   const response = ok({ ok: true });
   const token = id === undefined ? "" : randomBytes(32).toString("base64url");
   const maxAge = id === undefined ? 0 : 60 * 60 * 24 * 7;
   if (id !== undefined) {
-    run("DELETE FROM auth_sessions WHERE expires_at <= ?", Date.now());
-    run("INSERT INTO auth_sessions VALUES (?, ?, ?)", token, id, Date.now() + maxAge * 1000);
+    const now = Date.now();
+    await prisma.$transaction([
+      prisma.authSession.deleteMany({ where: { expires_at: { lte: BigInt(now) } } }),
+      prisma.authSession.create({ data: { token, user_id: id, expires_at: BigInt(now + maxAge * 1000) } }),
+    ]);
   }
   response.cookies.set("fon_session", token, {
     maxAge, secure: request.nextUrl.protocol === "https:", httpOnly: true, sameSite: "lax", path: "/",
