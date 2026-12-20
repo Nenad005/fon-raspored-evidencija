@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { panel, primaryButton, secondaryButton } from "./ui-styles";
 
@@ -30,8 +30,20 @@ export function useData<T>(url: string | null) {
   return {
     data: result?.url === url ? result.data : null,
     error: result?.url === url ? result.error : "",
-    refresh: () => setRevision((value) => value + 1),
+    refresh: useCallback(() => setRevision((value) => value + 1), []),
   };
+}
+
+export function useNow(serverNow?: number) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const offset = serverNow === undefined ? 0 : serverNow - Date.now();
+    const tick = () => setNow(Date.now() + offset);
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [serverNow]);
+  return now;
 }
 
 export function Button({ secondary, className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { secondary?: boolean }) {
@@ -57,7 +69,7 @@ export function Feedback({ error, message }: { error?: string; message?: string 
 
 export const statuses: Record<string, string> = {
   scheduled: "Zakazano", present: "Prisutan", absent: "Odsutan",
-  cancelled: "Otkazano", unrecorded: "Nije evidentirano",
+  cancelled: "Otkazano", unrecorded: "Nije evidentirano", waiting: "Čeka prijavu",
 };
 
 export function Status({ value }: { value: string }) {

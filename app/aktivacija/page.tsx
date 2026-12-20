@@ -1,2 +1,6 @@
 import { AuthForm } from "../../components/auth-form";
-export default function Page() { return <AuthForm activation />; }
+import { attendanceReturn } from "../../lib/auth-return";
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+  return <AuthForm activation returnTo={attendanceReturn((await searchParams).next)} />;
+}

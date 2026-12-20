@@ -1,0 +1,6 @@
+CREATE TABLE attendance_qr (
+  class_id INTEGER PRIMARY KEY REFERENCES classes(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  expires_at INTEGER NOT NULL
+) STRICT;

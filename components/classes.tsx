@@ -49,7 +49,7 @@ export function ClassList({ schedule, actions, daily = false }: {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-        {(item.status || item.cancelled) && <Status value={item.status ?? "cancelled"} />}
+        {!!(item.status || item.cancelled) && <Status value={item.status ?? "cancelled"} />}
         {actions?.(item)}
         </div>
       </li>)}</ul>

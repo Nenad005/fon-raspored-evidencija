@@ -14,7 +14,7 @@ export default function Home() {
       <span className={iconTile}><CalendarDays size={22} strokeWidth={1.6} /></span>
       <div>
         <h2 className="mb-1.5">Tvoj raspored i prisustvo</h2>
-        <p className="mb-0 text-sm text-muted">Prijavi se da vidiš časove svoje grupe, potvrdiš prisustvo i proveriš evidenciju po predmetima.</p>
+        <p className="mb-0 text-sm text-muted">Prijavi se da vidiš časove svoje grupe, evidentiraš prisustvo QR kodom moderatora i proveriš evidenciju po predmetima.</p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
         <Link className={primaryButton} href="/prijava">Prijava</Link>
