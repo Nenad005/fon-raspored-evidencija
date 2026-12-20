@@ -1,0 +1,11 @@
+.git
+.DS_Store
+**/.DS_Store
+.env*
+node_modules
+.next
+generated
+next-env.d.ts
+*.tsbuildinfo
+data
+var

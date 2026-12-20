@@ -19,6 +19,40 @@ izmenjene časove ili evidentirana prisustva. Za drugi lokalni primerak može
 se postaviti `APP_DB`, npr. `APP_DB=var/demo.sqlite` za seed i server.
 `npm run db:seed -- --nova-aktivacija` izdaje nove kodove samo za tri demo naloga.
 
+## Pokretanje u Dockeru
+
+**Development** deli radni folder sa kontejnerom i pokreće `npm run dev`.
+Izmene u kodu se odmah učitavaju. Linux zavisnosti, generisani Prisma klijent
+i `.next` imaju zasebne volumene kako se ne bi mešali sa fajlovima na hostu.
+
+```sh
+docker compose -f compose.dev.yaml up --build -d
+docker compose -f compose.dev.yaml logs -f app   # Sačekaj da Next bude spreman.
+docker compose -f compose.dev.yaml exec app npm run db:seed
+```
+
+Otvori `http://localhost:3000`. Ako je port zauzet, pokreni uz `DEV_PORT=3100`
+ili neku drugu vrednost. Posle izmene zavisnosti ili Prisma šeme, pokreni
+`docker compose -f compose.dev.yaml restart app` da se ponovi `npm ci`.
+
+**Production** izvršava `npm run build` pri izradi slike, a zatim
+`npm run start` pri pokretanju kontejnera. Za novi kod ponovi `up --build`.
+
+```sh
+docker compose -f compose.prod.yaml up --build -d
+docker compose -f compose.prod.yaml exec app npm run db:seed
+```
+
+Otvori `http://localhost:3001`. Port podešavaš sa `PROD_PORT`, a adresu
+slušanja na hostu sa `PROD_BIND` (podrazumevano `127.0.0.1`).
+
+Svako okruženje ima svoj SQLite volumen. `docker compose -f compose.dev.yaml down`
+ili isti poziv sa `compose.prod.yaml` gasi aplikaciju i čuva bazu.
+Za korišćenje postojeće lokalne baze sa nalozima, zaustavi lokalni proces i pokreni
+`FON_DEV_STORAGE=./var docker compose -f compose.dev.yaml up --build -d`.
+Istu vrednost koristi i pri sledećem pokretanju. Privatni `data/` i `var/` nisu
+deo Docker slike.
+
 ## Lokalni uvoz stvarnog studentskog naloga
 
 Neobavezni `data/` sadrži privatne izvoze i ne ulazi u Git. Ako su dostupni

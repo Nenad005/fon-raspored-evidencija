@@ -1,0 +1,24 @@
+name: fon-evidencija-dev
+
+services:
+  app:
+    build:
+      context: .
+      target: development
+    init: true
+    environment:
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "127.0.0.1:${DEV_PORT:-3000}:3000"
+    volumes:
+      - .:/app
+      - dev-dependencies:/app/node_modules
+      - dev-prisma:/app/generated
+      - dev-next:/app/.next
+      - ${FON_DEV_STORAGE:-dev-db}:/app/var
+
+volumes:
+  dev-dependencies:
+  dev-prisma:
+  dev-next:
+  dev-db:

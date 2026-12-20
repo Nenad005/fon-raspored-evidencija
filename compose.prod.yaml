@@ -1,0 +1,16 @@
+name: fon-evidencija-prod
+
+services:
+  app:
+    build:
+      context: .
+      target: production
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${PROD_BIND:-127.0.0.1}:${PROD_PORT:-3001}:3000"
+    volumes:
+      - ${FON_PROD_STORAGE:-prod-db}:/app/var
+
+volumes:
+  prod-db:
