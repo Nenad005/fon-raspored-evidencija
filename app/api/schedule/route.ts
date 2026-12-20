@@ -1,6 +1,8 @@
 import { api, fail, requireUser } from "../../../lib/http";
 import { prisma } from "../../../lib/prisma";
-import { canModerate, classSchedule, studentSchedule } from "../../../lib/class-queries";
+import { classSchedule, studentSchedule } from "../../../lib/class-queries";
+import { schoolYear } from "../../../lib/permissions";
+import { academicYear } from "../../../lib/dates";
 import { dateRange } from "../../../lib/schedule";
 
 export const GET = api(async (request) => {
@@ -23,9 +25,17 @@ export const GET = api(async (request) => {
   if (subject !== undefined && (!Number.isInteger(subject) || subject < 1)) return fail(400, "Izaberi predmet.");
   if (user.role === "moderator") {
     if (subject === undefined) return fail(400, "Izaberi predmet.");
-    if (!await canModerate(prisma, user.id, subject)) {
+    const year = schoolYear.parse(query.get("academicYear") ?? academicYear(from));
+    if (!await prisma.teachingAssignment.findUnique({
+      where: { user_id_subject_id_academic_year: { user_id: user.id, subject_id: subject, academic_year: year } },
+    })) {
       return fail(403, "Predmet ti nije dodeljen.");
     }
+    const schedule = await classSchedule(from, to, query.get("group") ?? "", subject);
+    const allowed = await prisma.classSession.findMany({
+      where: { id: { in: schedule.map((item) => item.id) }, academic_year: year }, select: { id: true },
+    });
+    return { classes: schedule.filter((item) => allowed.some((entry) => entry.id === item.id)), holidays };
   }
   return { classes: await classSchedule(from, to, query.get("group") ?? "", subject), holidays };
 });

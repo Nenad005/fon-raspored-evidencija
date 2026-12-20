@@ -25,6 +25,8 @@ model StudyGroup {
   classes     ClassGroup[]
   attendance  Attendance[]
   enrollments EnrollmentGroup[]
+  yearGroups StudentYearGroup[]
+  ranges ListeningGroupRange[]
 
   @@map("groups")
 }
@@ -40,13 +42,18 @@ model User {
   group_code  String?
   credential  String
   activated   Int                @default(0)
+  program     String?
   office      Department?        @relation(fields: [department], references: [code])
   group       StudyGroup?        @relation(fields: [group_code], references: [code])
   sessions    AuthSession[]
   enrollments Enrollment[]
-  moderation  Moderator[]
   attendance  Attendance[]
   changes     AttendanceChange[]
+  qrCodes     AttendanceQr[]
+  assignments TeachingAssignment[]
+  teaching    ClassSession[] @relation("ClassTeacher")
+  slots       WeeklySlot[]
+  yearGroups  StudentYearGroup[]
 
   @@map("users")
 }
@@ -64,13 +71,53 @@ model Subject {
   id          Int            @id @default(autoincrement())
   name        String         @unique
   department  String?
+  semester    String         @default("zimski")
+  lecture_hours Int          @default(2)
+  exercise_hours Int         @default(2)
   office      Department?    @relation(fields: [department], references: [code])
   enrollments Enrollment[]
   rules       SubjectRule[]
-  moderators  Moderator[]
   classes     ClassSession[]
+  assignments TeachingAssignment[]
+  slots       WeeklySlot[]
+  studyYears SubjectStudyYear[]
 
   @@map("subjects")
+}
+
+model SubjectStudyYear {
+  subject_id Int
+  program String
+  study_year Int
+  subject Subject @relation(fields: [subject_id], references: [id])
+
+  @@id([subject_id, program, study_year])
+  @@map("subject_study_years")
+}
+
+model StudentYearGroup {
+  student_id Int
+  academic_year String
+  study_year Int
+  group_code String
+  student User @relation(fields: [student_id], references: [id])
+  group StudyGroup @relation(fields: [group_code], references: [code])
+
+  @@id([student_id, academic_year, study_year])
+  @@map("student_year_groups")
+}
+
+model ListeningGroupRange {
+  academic_year String
+  study_year Int
+  program String
+  group_code String
+  lower_prefix String
+  upper_prefix String?
+  group StudyGroup @relation(fields: [group_code], references: [code])
+
+  @@id([academic_year, study_year, program, group_code])
+  @@map("listening_group_ranges")
 }
 
 model Enrollment {
@@ -107,20 +154,65 @@ model SubjectRule {
   exercise_hours Int?
   min_lectures   Int?
   min_exercises  Int?
+  minimum_percent_p Int?
+  minimum_percent_v Int?
   subject        Subject @relation(fields: [subject_id], references: [id])
 
   @@id([subject_id, academic_year])
   @@map("subject_rules")
 }
 
-model Moderator {
-  user_id    Int
-  subject_id Int
-  user       User    @relation(fields: [user_id], references: [id])
-  subject    Subject @relation(fields: [subject_id], references: [id])
+model TeachingAssignment {
+  user_id       Int
+  subject_id    Int
+  academic_year String
+  profesor      Boolean @default(false)
+  user          User @relation(fields: [user_id], references: [id])
+  subject       Subject @relation(fields: [subject_id], references: [id])
 
-  @@id([user_id, subject_id])
+  @@id([user_id, subject_id, academic_year])
+  @@index([subject_id, academic_year], map: "assignments_by_subject_year")
   @@map("moderators")
+}
+
+model TeachingPeriod {
+  academic_year String
+  semester String
+  date_from String
+  date_to String
+
+  @@id([academic_year, semester])
+  @@map("teaching_periods")
+}
+
+model WeeklySlot {
+  id Int @id @default(autoincrement())
+  subject_id Int
+  academic_year String
+  kind String
+  weekday Int
+  start_time String
+  duration Int
+  teacher_id Int?
+  room String
+  date_from String
+  date_to String
+  active Int @default(1)
+  subject Subject @relation(fields: [subject_id], references: [id])
+  teacher User? @relation(fields: [teacher_id], references: [id])
+  groups WeeklySlotGroup[]
+  classes ClassSession[]
+
+  @@map("weekly_slots")
+}
+
+model WeeklySlotGroup {
+  slot_id Int
+  group_code String
+  slot WeeklySlot @relation(fields: [slot_id], references: [id])
+
+  @@id([slot_id, group_code])
+  @@map("weekly_slot_groups")
 }
 
 model NonTeachingDay {
@@ -141,11 +233,17 @@ model ClassSession {
   end_at        BigInt
   room          String
   cancelled     Int          @default(0)
+  teacher_id    Int?
+  weekly_slot_id Int?
+  teacher       User? @relation("ClassTeacher", fields: [teacher_id], references: [id])
+  weeklySlot    WeeklySlot? @relation(fields: [weekly_slot_id], references: [id])
   subject       Subject      @relation(fields: [subject_id], references: [id])
   groups        ClassGroup[]
   attendance    Attendance[]
+  qr            AttendanceQr?
 
   @@index([date, start_at], map: "classes_by_date")
+  @@index([weekly_slot_id], map: "classes_by_slot")
   @@map("classes")
 }
 
@@ -188,4 +286,15 @@ model AttendanceChange {
   moderator  User       @relation(fields: [changed_by], references: [id])
 
   @@map("attendance_changes")
+}
+
+model AttendanceQr {
+  class_id   Int          @id
+  token      String       @unique
+  created_by Int
+  expires_at BigInt
+  session    ClassSession @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  creator    User         @relation(fields: [created_by], references: [id])
+
+  @@map("attendance_qr")
 }

@@ -14,8 +14,12 @@ export function Navigation() {
   const { resolvedTheme, setTheme } = useTheme();
   const links = data ? {
     student: [{ href: "/raspored", name: "Raspored", Icon: CalendarRange }, { href: "/profil", name: "Profil", Icon: UserRound }],
-    moderator: [{ href: "/moderacija", name: "Moji predmeti", Icon: CalendarRange }],
-    admin: [{ href: "/admin", name: "Administracija", Icon: Settings2 }, { href: "/statistika", name: "Statistika", Icon: ChartNoAxesCombined }],
+    moderator: [{ href: "/moderacija", name: "Moji časovi", Icon: CalendarRange },
+      ...(data.can_organize ? [{ href: "/organizacija", name: "Organizacija", Icon: Settings2 }] : []),
+      { href: "/statistika", name: "Statistika", Icon: ChartNoAxesCombined }],
+    admin: [{ href: "/admin", name: "Administracija", Icon: Settings2 },
+      { href: "/organizacija", name: "Organizacija", Icon: Settings2 },
+      { href: "/statistika", name: "Statistika", Icon: ChartNoAxesCombined }],
   }[data.role] : [];
   return <nav className="flex flex-wrap items-center justify-end gap-1.5" aria-label="Glavna navigacija">
     {data && [...links, { href: "/kalendar", name: "Kalendar", Icon: CalendarDays }].map(({ href, name, Icon }) =>

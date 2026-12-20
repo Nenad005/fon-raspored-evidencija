@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import type { ClassRow } from "../../lib/schedule";
 import { localDate, weekFrom, winter } from "../../lib/dates";
 import { AdministrationForms, ClassForm } from "../../components/admin-forms";
 import { ClassList, type Schedule, WeekFilters } from "../../components/classes";
 import { fullName, type Options, Roster } from "../../components/staff";
 import { Button, Feedback, Select, request, useData } from "../../components/shared";
+import { secondaryButton } from "../../components/ui-styles";
 
 export default function Page() {
   const options = useData<Options>("/api/admin/options");
@@ -24,6 +26,7 @@ export default function Page() {
   const refresh = () => { options.refresh(); schedule.refresh(); };
   return <div className="grid gap-4">
     <h1>Administracija rasporeda</h1>
+    <Link href="/organizacija" className={`${secondaryButton} w-fit`}>Organizacija predmeta i nastavni timovi</Link>
     <Feedback error={error || options.error || schedule.error ||
       (options.data && !options.data.groups ? "Ova stranica je samo za administratora." : "")} />
     {options.data?.groups && <>
@@ -45,6 +48,7 @@ export default function Page() {
       {roster && <Roster item={roster} key={roster.id} close={() => setRoster(null)} />}
       {schedule.data && <ClassList schedule={schedule.data} actions={(item) => <>
         <Button secondary onClick={() => setRoster(item)}>Evidencija</Button>
+        <Link className={secondaryButton} href={`/moderacija/${item.id}`}>Vodi evidenciju</Link>
         {!item.cancelled && item.start_at > Date.now() && <>
           <Button secondary onClick={() => setEditing(item)}>Izmeni</Button>
           <Button secondary disabled={busy} onClick={async () => {

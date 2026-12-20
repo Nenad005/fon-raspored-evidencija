@@ -2,46 +2,65 @@
 
 import { useState } from "react";
 import type { ClassRow } from "../lib/schedule";
-import { localDate, localTime } from "../lib/dates";
-import { Button, Card, Feedback, Field, Select, request } from "./shared";
+import { academicYear, localDate, localTime, validDate } from "../lib/dates";
+import { Button, Card, Feedback, Field, Select, request, useData } from "./shared";
 import { fullName, type Options } from "./staff";
+import { GroupPicker, type SubjectGroup } from "./group-picker";
 
 export function ClassForm({ item, options, finish }: {
   item: ClassRow | null; options: Options; finish: () => void;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [subjectId, setSubjectId] = useState(String(item?.subject_id ?? options.subjects[0]?.id ?? ""));
+  const [kind, setKind] = useState<"P" | "V">(item?.kind ?? "P");
+  const [date, setDate] = useState(item?.date ?? localDate());
+  const [selectedGroups, setSelectedGroups] = useState(item?.groups.split(",").map((group) => group.trim()).filter(Boolean) ?? []);
+  const groups = useData<{ groups: SubjectGroup[] }>(subjectId && validDate(date)
+    ? `/api/classes/groups?subject=${subjectId}&academicYear=${encodeURIComponent(academicYear(date))}` : null);
+  const availableGroups = groups.data?.groups.filter((group) => group.kinds.includes(kind)) ?? [];
+  const selected = selectedGroups.filter((code) => availableGroups.some((group) => group.code === code));
   return <Card title={item ? "Izmeni čas" : "Zakaži novi čas"}>
     <form className="grid gap-4" onSubmit={async (event) => {
       event.preventDefault();
       const form = Object.fromEntries(new FormData(event.currentTarget));
+      if (!selected.length) { setError("Izaberi bar jednu grupu za ovaj predmet i tip nastave."); return; }
       setBusy(true); setError("");
       try {
         await request(item ? `/api/classes/${item.id}` : "/api/classes", item ? "PATCH" : "POST", {
           ...form, subjectId: Number(form.subjectId),
-          groups: String(form.groups).toUpperCase().split(",").map((value) => value.trim()).filter(Boolean),
+          groups: selected,
         });
         finish();
       } catch (err) { setError((err as Error).message); }
       finally { setBusy(false); }
     }}>
       <div className="flex flex-wrap items-end gap-2">
-        <Select label="Predmet" name="subjectId" defaultValue={item?.subject_id} required>
+        <Select label="Predmet" name="subjectId" value={subjectId} required onChange={(event) => {
+          setSubjectId(event.target.value); setSelectedGroups([]);
+        }}>
           {options.subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}
         </Select>
-        <Select label="Tip" name="kind" defaultValue={item?.kind}>
+        <Select label="Tip" name="kind" value={kind} onChange={(event) => {
+          setKind(event.target.value as "P" | "V"); setSelectedGroups([]);
+        }}>
           <option value="P">Predavanje</option><option value="V">Vežbe</option>
         </Select>
-        <Field label="Grupe (npr. C4, C5)" name="groups" defaultValue={item?.groups} required />
         <Field label="Sala" name="room" defaultValue={item?.room} required />
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <Field label="Datum" type="date" name="date" defaultValue={item?.date ?? localDate()} required />
+        <Field label="Datum" type="date" name="date" value={date} required onChange={(event) => {
+          const next = event.target.value;
+          if (!validDate(next) || !validDate(date) || academicYear(next) !== academicYear(date)) setSelectedGroups([]);
+          setDate(next);
+        }} />
         <Field label="Početak" type="time" name="start" defaultValue={item ? localTime(new Date(item.start_at)) : "10:00"} required />
         <Field label="Kraj" type="time" name="end" defaultValue={item ? localTime(new Date(item.end_at)) : "12:00"} required />
       </div>
-      <Feedback error={error} />
-      <div className="flex flex-wrap items-end gap-2"><Button disabled={busy}>Sačuvaj čas</Button>
+      {!groups.data && !groups.error && <p role="status">Učitavanje grupa predmeta…</p>}
+      <GroupPicker groups={availableGroups} selected={selected} onChange={setSelectedGroups} disabled={busy || !groups.data} />
+      <Feedback error={error || groups.error} />
+      <div className="flex flex-wrap items-end gap-2"><Button disabled={busy || !availableGroups.length}>Sačuvaj čas</Button>
         <Button type="button" secondary onClick={finish}>Zatvori</Button></div>
     </form>
   </Card>;

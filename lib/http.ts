@@ -35,6 +35,9 @@ export type Role = "student" | "admin" | "moderator";
 export type User = {
   id: number; username: string; first_name: string; last_name: string; email: string;
   role: Role; group_code: string | null; department: string | null;
+  can_organize?: boolean;
+  program?: string | null;
+  year_groups?: { academic_year: string; study_year: number; group_code: string }[];
 };
 
 export class HttpError extends Error {
@@ -52,7 +55,7 @@ export async function currentUser(request: NextRequest): Promise<User | null> {
     where: { token, expires_at: { gt: BigInt(Date.now()) } },
     select: { user: { select: {
       id: true, username: true, first_name: true, last_name: true, email: true,
-      role: true, group_code: true, department: true,
+      role: true, group_code: true, department: true, program: true,
     } } },
   });
   return session ? { ...session.user, role: session.user.role as Role } : null;

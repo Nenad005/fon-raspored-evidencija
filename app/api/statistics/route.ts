@@ -1,21 +1,80 @@
+import { z } from "zod";
 import { prisma } from "../../../lib/prisma";
 import { api, fail, requireUser } from "../../../lib/http";
 import { dateRange } from "../../../lib/schedule";
+import { schoolYear } from "../../../lib/permissions";
+import { attendanceRequirement } from "../../../lib/attendance-rules";
 
 export const GET = api(async (request) => {
-  await requireUser(request, "admin");
+  const user = await requireUser(request, "admin", "moderator");
   const query = request.nextUrl.searchParams;
   const from = query.get("from") ?? "", to = query.get("to") ?? "";
-  const group = query.get("group") ?? "", subject = query.get("subject") ?? "";
+  const group = query.get("group") ?? "";
+  const subject = query.get("subject") ? z.coerce.number().int().positive().parse(query.get("subject")) : undefined;
+  const year = query.get("academicYear") ? schoolYear.parse(query.get("academicYear")) : undefined;
   if (!dateRange(from, to)) return fail(400, "Izaberi ispravan period do godinu dana.");
-  return prisma.$queryRaw`SELECT s.name, c.kind, COUNT(DISTINCT c.id) AS classes,
-    COUNT(CASE WHEN a.status = 'present' THEN 1 END) AS present,
-    COUNT(CASE WHEN a.status = 'absent' OR (a.status IS NULL AND a.tracked = 1) THEN 1 END) AS absent,
-    COUNT(CASE WHEN a.student_id IS NOT NULL AND a.status IS NULL AND a.tracked = 0 THEN 1 END) AS unrecorded
-    FROM classes c JOIN subjects s ON s.id = c.subject_id LEFT JOIN attendance a ON a.class_id = c.id
-      AND (${group} = '' OR a.group_code = ${group})
-    WHERE c.cancelled = 0 AND c.end_at <= ${Date.now()} AND c.date BETWEEN ${from} AND ${to}
-      AND (${group} = '' OR EXISTS (SELECT 1 FROM class_groups WHERE class_id = c.id AND group_code = ${group}))
-      AND (${subject} = '' OR c.subject_id = CAST(${subject} AS INTEGER))
-    GROUP BY s.id, c.kind ORDER BY s.name, c.kind`;
+  return prisma.$transaction(async (tx) => {
+    const assignments = user.role === "admin" ? [] : await tx.teachingAssignment.findMany({
+      where: { user_id: user.id, ...(year ? { academic_year: year } : {}) },
+    });
+    if (user.role !== "admin" && subject && !assignments.some((item) => item.subject_id === subject)) {
+      return fail(403, "Predmet ti nije dodeljen za izabranu godinu.");
+    }
+    const sessions = await tx.classSession.findMany({
+      where: {
+        ...(subject ? { subject_id: subject } : {}), ...(year ? { academic_year: year } : {}),
+        ...(user.role === "admin" ? {} : { OR: assignments.map((item) => ({
+          subject_id: item.subject_id, academic_year: item.academic_year,
+        })) }),
+      },
+      include: { subject: { include: { rules: true } }, attendance: {
+        where: group ? { group_code: group } : {}, include: {
+          student: { select: { id: true, username: true, first_name: true, last_name: true } },
+        },
+      }, groups: true },
+    });
+    type Student = { id: number; username: string; first_name: string; last_name: string; planned: number; present: number };
+    const rows = new Map<string, {
+      name: string; subject_id: number; academic_year: string; kind: string;
+      classes: number; present: number; absent: number; unrecorded: number;
+      minimum_percent: number | null; students: Map<number, Student>; selected: boolean;
+    }>();
+    const now = BigInt(Date.now());
+    for (const session of sessions) {
+      if (session.cancelled || (group && !session.groups.some((item) => item.group_code === group) && !session.attendance.length)) continue;
+      const key = `${session.subject_id}-${session.academic_year}-${session.kind}`;
+      const rule = session.subject.rules.find((item) => item.academic_year === session.academic_year);
+      let row = rows.get(key);
+      if (!row) {
+        row = { name: session.subject.name, subject_id: session.subject_id, academic_year: session.academic_year, kind: session.kind,
+          classes: 0, present: 0, absent: 0, unrecorded: 0, students: new Map(), selected: false,
+          minimum_percent: (session.kind === "P" ? rule?.minimum_percent_p : rule?.minimum_percent_v) ?? null };
+        rows.set(key, row);
+      }
+      const inPeriod = session.date >= from && session.date <= to;
+      row.selected ||= inPeriod;
+      if (inPeriod && session.end_at <= now) row.classes += 1;
+      for (const attendance of session.attendance) {
+        let student = row.students.get(attendance.student_id);
+        if (!student) {
+          student = { ...attendance.student, planned: 0, present: 0 };
+          row.students.set(student.id, student);
+        }
+        student.planned += 1;
+        if (attendance.status === "present") student.present += 1;
+        if (!inPeriod || session.end_at > now) continue;
+        if (attendance.status === "present") row.present += 1;
+        else if (attendance.status === "absent" || attendance.tracked) row.absent += 1;
+        else row.unrecorded += 1;
+      }
+    }
+    return [...rows.values()].filter((row) => row.selected).map(({ students, selected, ...row }) => {
+      const people = [...students.values()].map((student) => ({
+        ...student, ...attendanceRequirement(student.planned, student.present, row.minimum_percent),
+      }));
+      return { ...row, planned: people.reduce((sum, item) => sum + item.planned, 0),
+        required: people.reduce((sum, item) => sum + item.required, 0),
+        meeting_minimum: people.filter((item) => item.meetsMinimum === true).length, students: people };
+    }).sort((a, b) => a.name.localeCompare(b.name, "sr") || a.academic_year.localeCompare(b.academic_year) || a.kind.localeCompare(b.kind));
+  });
 });

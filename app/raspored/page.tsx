@@ -11,7 +11,6 @@ import { iconButton } from "../../components/ui-styles";
 
 export default function Page() {
   const [date, setDate] = useState("");
-  const [now, setNow] = useState(Date.now);
   const [exportPeriod, setExportPeriod] = useState([winter.from, winter.to]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(0);
@@ -27,8 +26,6 @@ export default function Page() {
   };
   useEffect(() => {
     setDate(localDate());
-    const tick = setInterval(() => setNow(Date.now()), 10_000);
-    return () => clearInterval(tick);
   }, []);
   return <div className="mx-auto grid max-w-[590px] gap-5 pt-2 sm:pt-3">
     <div className="text-center">
@@ -53,14 +50,8 @@ export default function Page() {
     {daily && <ClassList schedule={daily} daily actions={(item) => <>
       {!item.cancelled && <a className={`${iconButton} border border-border`} href={googleCalendar(item)} target="_blank" rel="noreferrer"
         title="Dodaj u Google kalendar" aria-label={`Dodaj ${item.subject} u Google kalendar`}><CalendarPlus size={17} /></a>}
-      {!item.cancelled && item.status !== "present" && item.start_at <= now && now < item.end_at &&
-        <Button disabled={busy === item.id} onClick={async () => {
-          setBusy(item.id); setError("");
-          try { await request(`/api/classes/${item.id}/attendance`, "POST"); schedule.refresh(); }
-          catch (err) { setError((err as Error).message); }
-          finally { setBusy(0); }
-        }}>Potvrdi prisustvo</Button>}
     </>} />}
+    <p className="text-center text-sm text-muted">Za prijavu prisustva skeniraj QR kod koji moderator prikaže tokom časa.</p>
     <Card title="Izvoz rasporeda">
       <div className="flex flex-wrap items-end gap-2">
         <DateFilters from={exportPeriod[0]} to={exportPeriod[1]} change={(a, b) => setExportPeriod([a, b])} />

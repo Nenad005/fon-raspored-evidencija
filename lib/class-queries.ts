@@ -4,7 +4,7 @@ import type { ClassRow } from "./schedule";
 const include = { subject: true, groups: { orderBy: { group_code: "asc" } } } satisfies Prisma.ClassSessionInclude;
 type Entry = Prisma.ClassSessionGetPayload<{ include: typeof include }>;
 
-function formatClass(entry: Entry): ClassRow {
+export function formatClass(entry: Entry): ClassRow {
   return {
     id: entry.id, subject_id: entry.subject_id, subject: entry.subject.name,
     date: entry.date, kind: entry.kind === "P" ? "P" : "V",
@@ -49,8 +49,10 @@ export async function attachClassMembers(tx: Transaction, filter: Prisma.Sql, no
     SELECT class_id, student_id, start_at >= ${now}, group_code FROM class_members WHERE ${filter}`;
 }
 
-export async function canModerate(tx: Transaction, userId: number, subjectId: number) {
-  return Boolean(await tx.moderator.findUnique({
-    where: { user_id_subject_id: { user_id: userId, subject_id: subjectId } },
+export async function canModerate(tx: Transaction, userId: number, subjectId: number, year: string) {
+  const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (user?.role === "admin") return true;
+  return user?.role === "moderator" && Boolean(await tx.teachingAssignment.findUnique({
+    where: { user_id_subject_id_academic_year: { user_id: userId, subject_id: subjectId, academic_year: year } },
   }));
 }

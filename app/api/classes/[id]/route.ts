@@ -1,10 +1,24 @@
 import { classFields, saveClass } from "../../../../lib/admin-classes";
 import { api, body, fail, type IdContext, requireUser, routeId } from "../../../../lib/http";
 import { prisma } from "../../../../lib/prisma";
+import { canModerate, formatClass } from "../../../../lib/class-queries";
+
+export const GET = api(async (request, context: IdContext) => {
+  const user = await requireUser(request, "admin", "moderator");
+  const item = await prisma.classSession.findUnique({
+    where: { id: await routeId(context) },
+    include: { subject: true, groups: { orderBy: { group_code: "asc" } } },
+  });
+  if (!item) return fail(404, "Čas nije pronađen.");
+  if (user.role === "moderator" && !await canModerate(prisma, user.id, item.subject_id, item.academic_year)) {
+    return fail(403, "Predmet ti nije dodeljen.");
+  }
+  return { item: formatClass(item), serverNow: Date.now() };
+});
 
 export const PATCH = api(async (request, context: IdContext) => {
-  await requireUser(request, "admin");
-  return saveClass(await body(request, classFields), await routeId(context));
+  const user = await requireUser(request, "admin", "moderator");
+  return saveClass(await body(request, classFields), user, await routeId(context));
 });
 
 export const DELETE = api(async (request, context: IdContext) => {
