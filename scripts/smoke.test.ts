@@ -65,6 +65,15 @@ test("aktivacija, uloge, zakazivanje i ispravka evidencije", { timeout: 30_000 }
     const admin = await activate("admin");
     const student = await activate("student");
     const moderator = await activate("moderator");
+    const calendar = await api("/calendar?year=2026", { cookie: student });
+    assert.equal(calendar.status, 200);
+    const calendarDays = new Map<string, { name: string; activity: string }>(
+      calendar.value.map((day: { date: string }) => [day.date, day]),
+    );
+    assert.equal(calendarDays.get("2026-01-12")?.activity, "teaching");
+    assert.equal(calendarDays.get("2026-02-18")?.name, "Januarski ispitni rok");
+    assert.equal(calendarDays.get("2026-02-18")?.activity, "exam");
+    assert.equal(calendarDays.get("2026-02-07")?.activity, "midterm");
     const options = await api("/admin/options", { cookie: admin });
     const subjectId = options.value.subjects.find((subject: { name: string }) => subject.name === "Projektovanje softvera").id;
     const studentId = (await api("/me", { cookie: student })).value.id;

@@ -7,7 +7,7 @@ export type Snapshot = {
   groups: GroupRanges;
   departments: [string, string][];
   subjects: [string, string, number | null, number | null, number | null, number | null][];
-  calendar: [string, string, boolean, string][];
+  calendar: [string, string, boolean, string, string][];
 };
 
 export function readSnapshot(): Snapshot {

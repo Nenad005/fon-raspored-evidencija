@@ -2,15 +2,32 @@ import { z } from "zod";
 import { prisma } from "../../../lib/prisma";
 import { validDate } from "../../../lib/dates";
 import { api, body, fail, requireUser } from "../../../lib/http";
+import { activityLabels, calendarActivity, type ActivityDay } from "../../../lib/calendar-activities";
+import { readSnapshot } from "../../../lib/snapshot";
 
 const dateField = z.string().refine(validDate);
+const officialCalendar = readSnapshot().calendar;
 
 export const GET = api(async (request) => {
   await requireUser(request);
   const year = z.string().regex(/^\d{4}$/).parse(request.nextUrl.searchParams.get("year"));
-  return prisma.nonTeachingDay.findMany({
+  const entries = await prisma.nonTeachingDay.findMany({
     where: { date: { gte: `${year}-01-01`, lte: `${year}-12-31` } }, orderBy: { date: "asc" },
   });
+  const changes = new Map(entries.map(({ date, name }) => [date, name]));
+  const result: ActivityDay[] = [];
+  for (const [date, name, teaching, , category] of officialCalendar) {
+    if (!date.startsWith(`${year}-`)) continue;
+    const override = changes.get(date);
+    if (teaching || override !== undefined) {
+      const activity = override !== undefined && (teaching || override !== (name || "Nenastavni dan"))
+        ? "break" : calendarActivity(category, teaching);
+      result.push({ date, name: override ?? (name || activityLabels[activity]), activity, editable: override !== undefined });
+    }
+    changes.delete(date);
+  }
+  for (const [date, name] of changes) result.push({ date, name, activity: "break", editable: true });
+  return result.sort((a, b) => a.date.localeCompare(b.date));
 });
 
 export const POST = api(async (request) => {

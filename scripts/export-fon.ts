@@ -21,7 +21,7 @@ const snapshot = {
     row.min_prisustava_P ? Number(row.min_prisustava_P) : null,
     row.min_prisustava_V ? Number(row.min_prisustava_V) : null,
   ]),
-  calendar: calendar.map((row) => [row.datum, row.naziv, row.nastava === "da", row.nadoknada_po_danu]),
+  calendar: calendar.map((row) => [row.datum, row.naziv, row.nastava === "da", row.nadoknada_po_danu, row.kategorija]),
 };
 
 mkdirSync("fixtures", { recursive: true });
