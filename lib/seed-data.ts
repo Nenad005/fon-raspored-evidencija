@@ -85,7 +85,8 @@ export function readSeedStudents(directory = seedDataDirectory()) {
   const students = readSeedCsv("studenti.csv", ["broj_indeksa", "ime", "prezime", "smer"], directory).map((row, index) => {
     const result = studentSchema.safeParse(row);
     if (!result.success) throw new Error(`studenti.csv, red ${index + 2}: neispravni podaci studenta.`);
-    return result.data;
+    // The export marks only ISiT students, so an empty program means MiO.
+    return { ...result.data, smer: result.data.smer || "MiO" as const };
   });
   const ids = new Set(students.map((student) => student.broj_indeksa.toLowerCase()));
   if (ids.size !== students.length) throw new Error("studenti.csv: ponovljen broj indeksa.");
