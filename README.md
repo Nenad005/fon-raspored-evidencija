@@ -1,7 +1,7 @@
 # FON Evidencija
 
 MVP za studentski raspored i evidenciju prisustva. Koristi Next.js, React,
-TypeScript, Prisma ORM sa SQLite bazom i sopstveni REST API. `npm ci` generiše
+TypeScript, Tailwind CSS, Prisma ORM sa SQLite bazom i sopstveni REST API. `npm ci` generiše
 Prisma klijent, a SQL migracije se primenjuju automatski pri prvom pristupu
 bazi. Potreban je Node.js 24 ili noviji.
 
@@ -60,6 +60,7 @@ jednokratni uvoz ili dodavanje pojedinačnog događaja, bez sinhronizacije.
 - `db/` – SQL migracije, uključujući ograničenja i pogled za dodelu časova.
 - `lib/` – Prisma klijent, pravila rasporeda, datum i format kalendara.
 - `components/` – zajedničke forme, dugmad, polja i prikaz termina.
+- `app/globals.css` – Tailwind i zajedničke boje za svetlu i tamnu temu.
 
 ```sh
 npm run check

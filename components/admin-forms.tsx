@@ -12,7 +12,7 @@ export function ClassForm({ item, options, finish }: {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   return <Card title={item ? "Izmeni čas" : "Zakaži novi čas"}>
-    <form className="stack" onSubmit={async (event) => {
+    <form className="grid gap-4" onSubmit={async (event) => {
       event.preventDefault();
       const form = Object.fromEntries(new FormData(event.currentTarget));
       setBusy(true); setError("");
@@ -25,7 +25,7 @@ export function ClassForm({ item, options, finish }: {
       } catch (err) { setError((err as Error).message); }
       finally { setBusy(false); }
     }}>
-      <div className="row">
+      <div className="flex flex-wrap items-end gap-2">
         <Select label="Predmet" name="subjectId" defaultValue={item?.subject_id} required>
           {options.subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}
         </Select>
@@ -35,13 +35,13 @@ export function ClassForm({ item, options, finish }: {
         <Field label="Grupe (npr. C4, C5)" name="groups" defaultValue={item?.groups} required />
         <Field label="Sala" name="room" defaultValue={item?.room} required />
       </div>
-      <div className="row">
+      <div className="flex flex-wrap items-end gap-2">
         <Field label="Datum" type="date" name="date" defaultValue={item?.date ?? localDate()} required />
         <Field label="Početak" type="time" name="start" defaultValue={item ? localTime(new Date(item.start_at)) : "10:00"} required />
         <Field label="Kraj" type="time" name="end" defaultValue={item ? localTime(new Date(item.end_at)) : "12:00"} required />
       </div>
       <Feedback error={error} />
-      <div className="row"><Button disabled={busy}>Sačuvaj čas</Button>
+      <div className="flex flex-wrap items-end gap-2"><Button disabled={busy}>Sačuvaj čas</Button>
         <Button type="button" secondary onClick={finish}>Zatvori</Button></div>
     </form>
   </Card>;
@@ -65,7 +65,7 @@ export function AdministrationForms({ options, refresh }: { options: Options; re
 
   return <Card title="Studenti i moderatori">
     <details><summary>Promeni grupu studentu</summary>
-      <form className="row classline" onSubmit={(event) => {
+      <form className="flex flex-wrap items-end gap-2 border-b border-border py-2.5 last:border-b-0" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         void save(`/api/admin/students/${data.get("student")}/group`, "PATCH", { group: data.get("group") });
@@ -78,7 +78,7 @@ export function AdministrationForms({ options, refresh }: { options: Options; re
       </form>
     </details>
     <details><summary>Dodeli predmet moderatoru</summary>
-      <form className="row classline" onSubmit={(event) => {
+      <form className="flex flex-wrap items-end gap-2 border-b border-border py-2.5 last:border-b-0" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         void save("/api/admin/moderators", "POST", { userId: Number(moderator), subjectId: Number(data.get("subject")) });
@@ -91,14 +91,14 @@ export function AdministrationForms({ options, refresh }: { options: Options; re
             .map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
         <Button disabled={busy}>Dodeli</Button>
       </form>
-      {options.assignments.map((item) => <div className="row split classline" key={`${item.user_id}-${item.subject_id}`}>
+      {options.assignments.map((item) => <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2.5 last:border-b-0" key={`${item.user_id}-${item.subject_id}`}>
         <span>{fullName(item)} · {item.name}</span>
         <Button secondary disabled={busy} onClick={() => void save("/api/admin/moderators", "DELETE",
           { userId: item.user_id, subjectId: item.subject_id })}>Ukloni dodelu</Button>
       </div>)}
     </details>
     <details><summary>Minimum prisustva po predmetu</summary>
-      <form className="row classline" onSubmit={(event) => {
+      <form className="flex flex-wrap items-end gap-2 border-b border-border py-2.5 last:border-b-0" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const count = (name: string) => data.get(name) === "" ? null : Number(data.get(name));
@@ -110,7 +110,7 @@ export function AdministrationForms({ options, refresh }: { options: Options; re
           <option value="">Izaberi predmet</option>{options.subjects.map((item) =>
             <option key={item.id} value={item.id}>{item.name}</option>)}
         </Select>
-        {subject && <div className="row" key={subject.id}>
+        {subject && <div className="flex flex-wrap items-end gap-2" key={subject.id}>
           <Field label="Minimum P" name="lectures" type="number" min={0} max={100} defaultValue={subject.min_lectures ?? ""} />
           <Field label="Minimum V" name="exercises" type="number" min={0} max={100} defaultValue={subject.min_exercises ?? ""} />
           <Button disabled={busy}>Sačuvaj</Button>

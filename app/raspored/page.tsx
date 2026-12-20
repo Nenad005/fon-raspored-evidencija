@@ -7,6 +7,7 @@ import { localDate, weekFrom, winter } from "../../lib/dates";
 import { ClassList, DateFilters, DayStrip, type Schedule, WeekFilters } from "../../components/classes";
 import { Button, Card, Feedback, request, useData } from "../../components/shared";
 import type { User } from "../../lib/http";
+import { iconButton } from "../../components/ui-styles";
 
 export default function Page() {
   const [date, setDate] = useState("");
@@ -29,26 +30,28 @@ export default function Page() {
     const tick = setInterval(() => setNow(Date.now()), 10_000);
     return () => clearInterval(tick);
   }, []);
-  return <div className="center-page student-schedule">
-    <div className="page-heading">
-      <h1>Raspored nastave</h1>
-      <p><strong className="semester">Zimski</strong> semestar 2026/27</p>
+  return <div className="mx-auto grid max-w-[590px] gap-5 pt-2 sm:pt-3">
+    <div className="text-center">
+      <h1 className="uppercase">Raspored nastave</h1>
+      <p className="mt-2 mb-0 text-lg font-light text-muted">
+        <strong className="font-bold tracking-wide text-accent uppercase">Zimski</strong> semestar 2026/27
+      </p>
     </div>
-    {profile.data && <div className="schedule-identity">
-      <CalendarDays size={18} /> Moj raspored <span className="identity-line" /> <Users size={18} />
+    {profile.data && <div className="flex items-center justify-center gap-2 text-sm text-muted">
+      <CalendarDays size={18} /> Moj raspored <span className="mx-1 h-px w-3 bg-border" /> <Users size={18} />
       {profile.data.group_code ?? "Grupa nije dodeljena"}
     </div>}
-    <div className="week-selector">
+    <div className="grid justify-items-center gap-4">
       <WeekFilters from={date || from} change={setDate} />
       <DayStrip from={from} to={to} selected={selected} available={weekdays} select={setDate} />
     </div>
-    <div className="schedule-legend" aria-label="Legenda rasporeda">
-      <span className="type-chip lecture"><Projector size={15} /> Predavanje</span>
-      <span className="type-chip exercise"><Notebook size={15} /> Vežbe</span>
+    <div className="flex justify-center gap-2" aria-label="Legenda rasporeda">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-green-400 px-2 py-1 text-xs font-semibold text-green-950"><Projector size={15} /> Predavanje</span>
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-400 px-2 py-1 text-xs font-semibold text-blue-950"><Notebook size={15} /> Vežbe</span>
     </div>
     <Feedback error={error || schedule.error} />
     {daily && <ClassList schedule={daily} daily actions={(item) => <>
-      {!item.cancelled && <a className="icon-button calendar-link" href={googleCalendar(item)} target="_blank" rel="noreferrer"
+      {!item.cancelled && <a className={`${iconButton} border border-border`} href={googleCalendar(item)} target="_blank" rel="noreferrer"
         title="Dodaj u Google kalendar" aria-label={`Dodaj ${item.subject} u Google kalendar`}><CalendarPlus size={17} /></a>}
       {!item.cancelled && item.status !== "present" && item.start_at <= now && now < item.end_at &&
         <Button disabled={busy === item.id} onClick={async () => {
@@ -59,7 +62,7 @@ export default function Page() {
         }}>Potvrdi prisustvo</Button>}
     </>} />}
     <Card title="Izvoz rasporeda">
-      <div className="row">
+      <div className="flex flex-wrap items-end gap-2">
         <DateFilters from={exportPeriod[0]} to={exportPeriod[1]} change={(a, b) => setExportPeriod([a, b])} />
         <Button secondary disabled={busy === -1} onClick={async () => {
           setBusy(-1); setError("");
@@ -74,7 +77,7 @@ export default function Page() {
           finally { setBusy(0); }
         }}><Download size={15} /> Preuzmi .ics</Button>
       </div>
-      <small>Za ceo period u Google Calendar-u koristi Podešavanja → Uvoz i izvoz. Izmene se ne sinhronizuju automatski.</small>
+      <small className="mt-2 block">Za ceo period u Google Calendar-u koristi Podešavanja → Uvoz i izvoz. Izmene se ne sinhronizuju automatski.</small>
     </Card>
   </div>;
 }

@@ -31,10 +31,10 @@ export function Roster({ item, close, editable }: { item: ClassRow; close: () =>
     <Button secondary onClick={close}>Zatvori evidenciju</Button>
     <Feedback error={error || roster.error} />
     {roster.data?.length === 0 && <p>Nema dodeljenih studenata.</p>}
-    {roster.data?.map((student) => <div className="classline stack" key={student.id}>
-      <div className="row"><strong>{fullName(student)}</strong><small>{student.username}</small><Status value={student.status} /></div>
+    {roster.data?.map((student) => <div className="grid gap-4 border-b border-border py-2.5 last:border-b-0" key={student.id}>
+      <div className="flex flex-wrap items-center gap-2"><strong>{fullName(student)}</strong><small>{student.username}</small><Status value={student.status} /></div>
       {student.last_reason && <small>Poslednja ispravka: {student.last_reason}</small>}
-      {editable && !item.cancelled && item.end_at <= Date.now() && <form className="row" onSubmit={async (event) => {
+      {editable && !item.cancelled && item.end_at <= Date.now() && <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
         event.preventDefault();
         const values = Object.fromEntries(new FormData(event.currentTarget));
         setBusy(student.id); setError("");

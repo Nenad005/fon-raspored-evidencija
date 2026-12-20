@@ -14,11 +14,11 @@ export default function Page() {
   const [period, setPeriod] = useState([winter.from, winter.to]);
   const [roster, setRoster] = useState<ClassRow | null>(null);
   const schedule = useData<Schedule>(selected ? `/api/schedule?subject=${selected}&from=${period[0]}&to=${period[1]}` : null);
-  return <div className="stack">
+  return <div className="grid gap-4">
     <h1>Moji predmeti</h1>
-    <p className="muted">Izaberi održani čas za pregled i ispravku prisustva.</p>
+    <p className="text-muted">Izaberi održani čas za pregled i ispravku prisustva.</p>
     <Feedback error={options.error || schedule.error} />
-    {options.data && (options.data.subjects.length ? <div className="row">
+    {options.data && (options.data.subjects.length ? <div className="flex flex-wrap items-end gap-2">
       <Select label="Predmet" value={selected} onChange={(event) => { setSubject(event.target.value); setRoster(null); }}>
         {options.data.subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </Select>

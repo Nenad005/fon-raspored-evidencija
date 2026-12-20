@@ -22,13 +22,13 @@ export default function Page() {
   const schedule = useData<Schedule>(date && options.data?.groups ?
     `/api/schedule?from=${from}&to=${to}&group=${group}${student ? `&student=${student}` : ""}` : null);
   const refresh = () => { options.refresh(); schedule.refresh(); };
-  return <div className="stack">
+  return <div className="grid gap-4">
     <h1>Administracija rasporeda</h1>
     <Feedback error={error || options.error || schedule.error ||
       (options.data && !options.data.groups ? "Ova stranica je samo za administratora." : "")} />
     {options.data?.groups && <>
       <AdministrationForms options={options.data} refresh={refresh} />
-      <div className="row">
+      <div className="flex flex-wrap items-end gap-2">
         <WeekFilters from={date || from} change={setDate} />
         <Select label="Grupa" value={group} onChange={(event) => { setGroup(event.target.value); setStudent(""); }}>
           <option value="">Sve grupe</option>{options.data.groups.map((item) => <option key={item.code}>{item.code}</option>)}

@@ -6,6 +6,7 @@ import type { User } from "../../lib/http";
 import type { ActivityDay } from "../../lib/calendar-activities";
 import { CalendarLegend, MiniCalendar } from "../../components/mini-calendar";
 import { Button, Card, Feedback, Field, Select, request, useData } from "../../components/shared";
+import { iconTile } from "../../components/ui-styles";
 
 const allMonths = Array.from({ length: 12 }, (_, index) => index + 1);
 const monthName = new Intl.DateTimeFormat("sr-Latn", { month: "long", timeZone: "UTC" });
@@ -39,14 +40,14 @@ export default function Page() {
     }
   }
 
-  return <div className="stack academic-calendar">
-    <div className="page-heading">
-      <span className="icon-tile"><CalendarDays size={22} strokeWidth={1.6} /></span>
-      <h1>Akademski kalendar</h1>
-      <p>Nastava, ispitni rokovi i nenastavni dani.</p>
+  return <div className="grid gap-4">
+    <div className="text-center">
+      <span className={iconTile}><CalendarDays size={22} strokeWidth={1.6} /></span>
+      <h1 className="mt-2.5">Akademski kalendar</h1>
+      <p className="mt-2 mb-0 text-sm text-muted">Nastava, ispitni rokovi i nenastavni dani.</p>
     </div>
-    <div className="calendar-toolbar">
-      <div className="row">
+    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3.5 border-b border-border pb-3.5">
+      <div className="flex flex-wrap items-end gap-2">
         <Select label="Godina" value={year} onChange={(event) => { setYear(event.target.value); setSelected(""); }}>
           {[...new Set(["2026", "2027", year])].sort().map((item) => <option key={item}>{item}</option>)}
         </Select>
@@ -62,7 +63,7 @@ export default function Page() {
     <Feedback error={error || calendar.error} />
     {isAdmin && <Card>
       <details><summary>Dodaj ili izmeni nenastavni dan</summary>
-        <form className="row" onSubmit={(event) => {
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
           event.preventDefault();
           void save("POST", Object.fromEntries(new FormData(event.currentTarget)));
         }}>
@@ -72,11 +73,11 @@ export default function Page() {
         </form>
       </details>
     </Card>}
-    {calendar.data ? <div className="calendar-months">
+    {calendar.data ? <div className="grid items-start gap-3.5 min-[561px]:grid-cols-2 min-[861px]:grid-cols-3">
       {months.map((item) => <MiniCalendar key={`${year}-${item}`} year={Number(year)} month={item}
         activities={activities} selected={selected} select={setSelected} busy={busy}
         remove={isAdmin ? (date) => void save("DELETE", { date }) : undefined} />)}
-    </div> : !calendar.error && <p className="muted" role="status">Učitavanje kalendara…</p>}
-    <small className="calendar-note">Pređi preko dana ili ga izaberi za detalje. Zvanični podaci su dostupni do kraja septembra 2027.</small>
+    </div> : !calendar.error && <p className="text-muted" role="status">Učitavanje kalendara…</p>}
+    <small className="text-center">Pređi preko dana ili ga izaberi za detalje. Zvanični podaci su dostupni do kraja septembra 2027.</small>
   </div>;
 }

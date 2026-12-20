@@ -5,16 +5,17 @@ import Link from "next/link";
 import { KeyRound, LogIn } from "lucide-react";
 import type { User } from "../lib/http";
 import { Button, Card, Feedback, Field, request } from "./shared";
+import { iconTile } from "./ui-styles";
 
 export function AuthForm({ activation = false }: { activation?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  return <div className="center-page auth-page"><div className="page-heading">
-    <span className="icon-tile">{activation ? <KeyRound size={22} /> : <LogIn size={22} />}</span>
-    <h1>{activation ? "Aktivacija naloga" : "Prijava"}</h1>
-    <p>{activation ? "Upotrebi jednokratni kod i postavi svoju lozinku." : "Pristupi rasporedu i evidenciji prisustva."}</p>
+  return <div className="mx-auto grid max-w-[410px] gap-6 pt-2 sm:pt-3"><div className="text-center">
+    <span className={iconTile}>{activation ? <KeyRound size={22} /> : <LogIn size={22} />}</span>
+    <h1 className="mt-3">{activation ? "Aktivacija naloga" : "Prijava"}</h1>
+    <p className="mt-2 mb-0 text-sm text-muted">{activation ? "Upotrebi jednokratni kod i postavi svoju lozinku." : "Pristupi rasporedu i evidenciji prisustva."}</p>
   </div>
-    <Card><form className="stack" onSubmit={async (event) => {
+    <Card><form className="grid gap-4" onSubmit={async (event) => {
       event.preventDefault();
       const form = Object.fromEntries(new FormData(event.currentTarget));
       setBusy(true);
@@ -33,8 +34,8 @@ export function AuthForm({ activation = false }: { activation?: boolean }) {
       {activation && <Field label="Nova lozinka (najmanje 10 znakova)" name="newPassword" type="password"
         minLength={10} maxLength={72} autoComplete="new-password" required />}
       <Feedback error={error} />
-      <div className="row"><Button disabled={busy}>{activation ? "Aktiviraj" : "Prijavi se"}</Button>
-        <Link href={activation ? "/prijava" : "/aktivacija"}>{activation ? "Već imaš nalog?" : "Prvi pristup?"}</Link></div>
+      <div className="flex flex-wrap items-center gap-2"><Button disabled={busy}>{activation ? "Aktiviraj" : "Prijavi se"}</Button>
+        <Link className="text-sm hover:underline" href={activation ? "/prijava" : "/aktivacija"}>{activation ? "Već imaš nalog?" : "Prvi pristup?"}</Link></div>
     </form></Card>
   </div>;
 }

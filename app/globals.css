@@ -1,0 +1,71 @@
+@import "tailwindcss" source(none);
+@source "../app";
+@source "../components";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-secondary: var(--secondary);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-focus: var(--focus);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --background: #fff;
+    --foreground: #0a0a0a;
+    --surface: #fff;
+    --secondary: #f4f4f5;
+    --muted: #626266;
+    --border: #e4e4e7;
+    --primary: #18181b;
+    --primary-foreground: #fafafa;
+    --focus: #2563eb;
+    --accent: #2563a8;
+    --success: #dcfce7;
+    --success-foreground: #166534;
+    --danger: #fce7e7;
+    --danger-foreground: #991b1b;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --background: #0a0a0a;
+    --foreground: #fafafa;
+    --surface: #101010;
+    --secondary: #262626;
+    --muted: #a9a9ae;
+    --border: #2b2b2b;
+    --primary: #fafafa;
+    --primary-foreground: #18181b;
+    --focus: #93c5fd;
+    --accent: #93c5fd;
+    --success: #173422;
+    --success-foreground: #a8edbb;
+    --danger: #401e22;
+    --danger-foreground: #ffb6b6;
+  }
+
+  body { @apply flex min-h-svh flex-col bg-background font-sans text-foreground; }
+  a { @apply text-accent underline-offset-2; }
+  h1 { @apply text-[clamp(1.65rem,4vw,2rem)] leading-tight font-semibold tracking-[-0.035em]; }
+  h2 { @apply mb-3.5 text-lg leading-tight font-semibold tracking-tight; }
+  p { @apply mb-3 leading-relaxed; }
+  small { @apply text-sm text-muted; }
+  table { @apply w-full border-collapse text-left; }
+  th, td { @apply border-b border-border p-2.5 align-top; }
+  th { @apply text-sm text-muted; }
+  details > summary { @apply cursor-pointer py-1.5 font-semibold; }
+  :focus-visible { @apply outline-2 outline-offset-3 outline-focus; }
+}

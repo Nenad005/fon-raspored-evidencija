@@ -18,12 +18,12 @@ export default function Page() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const years = [...new Set(history.data?.map((row) => row.academic_year))];
-  return <div className="stack">
+  return <div className="grid gap-4">
     <h1>Moj profil</h1>
     <Feedback error={profile.error || history.error || error} message={message} />
     {profile.data && <Card title={`${profile.data.first_name} ${profile.data.last_name}`}>
       <p>{profile.data.username} · Grupa: {profile.data.group_code ?? "nije dodeljena"}</p>
-      <form className="row" onSubmit={async (event) => {
+      <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
         event.preventDefault();
         const email = new FormData(event.currentTarget).get("email");
         setBusy(true); setError(""); setMessage("");
@@ -35,8 +35,8 @@ export default function Page() {
         <Button disabled={busy}>Sačuvaj</Button>
       </form>
     </Card>}
-    <p className="muted">Outlook/Teams upisi dokazuju članstvo u predmetnoj grupi. Stariji časovi bez evidencije nisu izostanci.</p>
-    {years.map((year) => <Card key={year} title={`Predmeti ${year}`}><div className="tablescroll">
+    <p className="text-muted">Outlook/Teams upisi dokazuju članstvo u predmetnoj grupi. Stariji časovi bez evidencije nisu izostanci.</p>
+    {years.map((year) => <Card key={year} title={`Predmeti ${year}`}><div className="overflow-x-auto">
       <table><thead><tr><th>Predmet</th><th>Nedeljni fond P/V</th><th>Prisustva P</th><th>Prisustva V</th><th>Odsustva</th></tr></thead>
         <tbody>{history.data?.filter((item) => item.academic_year === year).map((item) => <tr key={item.name}>
           <td>{item.name}<br /><small>{item.source}{!item.scheduled && " · Bez uvezenih termina za ovu grupu"}</small></td>

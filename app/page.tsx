@@ -1,21 +1,24 @@
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
+import { iconTile, primaryButton, secondaryButton } from "../components/ui-styles";
 
 export default function Home() {
-  return <div className="center-page">
-    <div className="page-heading">
-      <h1>Raspored nastave</h1>
-      <p><strong className="semester">Zimski</strong> semestar 2026/27</p>
+  return <div className="mx-auto grid max-w-[590px] gap-6 pt-2 text-center sm:pt-3">
+    <div>
+      <h1 className="uppercase">Raspored nastave</h1>
+      <p className="mt-2 mb-0 text-lg font-light text-muted">
+        <strong className="font-bold tracking-wide text-accent uppercase">Zimski</strong> semestar 2026/27
+      </p>
     </div>
-    <section className="welcome">
-      <span className="icon-tile"><CalendarDays size={22} strokeWidth={1.6} /></span>
+    <section className="mx-auto mt-3.5 grid max-w-[360px] justify-items-center gap-4 py-5">
+      <span className={iconTile}><CalendarDays size={22} strokeWidth={1.6} /></span>
       <div>
-        <h2>Tvoj raspored i prisustvo</h2>
-        <p>Prijavi se da vidiš časove svoje grupe, potvrdiš prisustvo i proveriš evidenciju po predmetima.</p>
+        <h2 className="mb-1.5">Tvoj raspored i prisustvo</h2>
+        <p className="mb-0 text-sm text-muted">Prijavi se da vidiš časove svoje grupe, potvrdiš prisustvo i proveriš evidenciju po predmetima.</p>
       </div>
-      <div className="row centered">
-        <Link className="button" href="/prijava">Prijava</Link>
-        <Link className="button secondary" href="/aktivacija">Prvi pristup</Link>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Link className={primaryButton} href="/prijava">Prijava</Link>
+        <Link className={secondaryButton} href="/aktivacija">Prvi pristup</Link>
       </div>
     </section>
   </div>;

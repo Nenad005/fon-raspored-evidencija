@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import { panel, primaryButton, secondaryButton } from "./ui-styles";
+
+const fieldLabel = "grid min-w-0 gap-1.5 text-[0.82rem] font-semibold";
+const fieldControl = "min-h-[38px] min-w-0 max-w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm font-normal text-foreground";
 
 export async function request<T>(url: string, method = "GET", data?: unknown): Promise<T> {
   const response = await fetch(url, {
@@ -30,25 +34,25 @@ export function useData<T>(url: string | null) {
   };
 }
 
-export function Button({ secondary, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { secondary?: boolean }) {
-  return <button {...props} className={`button${secondary ? " secondary" : ""}`} />;
+export function Button({ secondary, className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { secondary?: boolean }) {
+  return <button {...props} className={`${secondary ? secondaryButton : primaryButton} ${className}`} />;
 }
 
-export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
-  return <label className="field">{label}<input {...props} /></label>;
+export function Field({ label, className = "", ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  return <label className={`${fieldLabel} ${className}`}>{label}<input className={fieldControl} {...props} /></label>;
 }
 
 export function Select({ label, children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
-  return <label className="field">{label}<select {...props}>{children}</select></label>;
+  return <label className={fieldLabel}>{label}<select className={fieldControl} {...props}>{children}</select></label>;
 }
 
 export function Card({ children, title }: { children: ReactNode; title?: string }) {
-  return <section className="card">{title && <h2>{title}</h2>}{children}</section>;
+  return <section className={`${panel} p-3.5 sm:p-[19px]`}>{title && <h2>{title}</h2>}{children}</section>;
 }
 
 export function Feedback({ error, message }: { error?: string; message?: string }) {
-  return <>{error && <p className="error" role="alert">{error}</p>}
-    {message && <p className="success" role="status">{message}</p>}</>;
+  return <>{error && <p className="text-danger-foreground" role="alert">{error}</p>}
+    {message && <p className="text-success-foreground" role="status">{message}</p>}</>;
 }
 
 export const statuses: Record<string, string> = {
@@ -57,5 +61,8 @@ export const statuses: Record<string, string> = {
 };
 
 export function Status({ value }: { value: string }) {
-  return <span className={`badge ${value}`}>{statuses[value] ?? value}</span>;
+  const color = value === "present" ? "bg-success text-success-foreground"
+    : value === "absent" || value === "cancelled" ? "bg-danger text-danger-foreground"
+      : "bg-secondary text-muted";
+  return <span className={`inline-block rounded-full px-2.5 py-1 text-xs whitespace-nowrap ${color}`}>{statuses[value] ?? value}</span>;
 }
