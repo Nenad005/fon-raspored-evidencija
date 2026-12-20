@@ -115,7 +115,7 @@ function SubjectOrganization({ data, year, refresh }: { data: Data; year: string
       <p className="text-sm text-muted">Izmene i uklanjanje utiču samo na buduće instance. Održani časovi i prethodne evidencije ostaju sačuvani.</p>
       {data.slots?.map((slot) => <div key={slot.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3">
         <div><strong>{slot.kind === "P" ? "Predavanja" : "Vežbe"} · {days[slot.weekday]} {slot.start_time} · {slot.duration} min</strong>
-          <p className="mb-0 text-sm">{slot.groups.map((group) => group.group_code).join(", ")} · {slot.room} · {slot.teacher ? fullName(slot.teacher) : "Nastavnik nije dodeljen"}</p>
+          <p className="mb-0 text-sm">{slot.groups.map((group) => group.group_code).join(", ")} · {slot.room}{slot.teacher ? ` · ${fullName(slot.teacher)}` : ""}</p>
           <small>{slot.date_from} — {slot.date_to}</small></div>
         <div className="flex gap-2"><Button secondary onClick={() => openSlot(slot)}>Izmeni</Button>
           <Button secondary disabled={busy} onClick={() => {
@@ -133,7 +133,7 @@ function SubjectOrganization({ data, year, refresh }: { data: Data; year: string
           const result = await request("/api/organization/slots", "POST", {
             ...context, ...(editing ? { id: editing.id } : {}),
             kind: form.get("kind"), weekday: Number(form.get("weekday")), start: form.get("start"),
-            duration: Number(form.get("duration")), teacherId: Number(form.get("teacher")),
+            duration: Number(form.get("duration")),
             groups: selectedGroups, room: form.get("room"), from: form.get("from"), to: form.get("to"),
             confirmConflicts: warnings.length > 0,
           }) as { saved: boolean; warnings: string[] };
@@ -155,9 +155,6 @@ function SubjectOrganization({ data, year, refresh }: { data: Data; year: string
           <Field label="Prostorija" name="room" required defaultValue={editing?.room ?? ""} />
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <Select label="Nastavnik" name="teacher" required defaultValue={editing?.teacher_id ?? ""}><option value="">Izaberi člana tima</option>
-            {data.team?.map((item) => <option key={item.user_id} value={item.user_id}>{fullName(item.user)}</option>)}
-          </Select>
           <Field label="Od datuma" name="from" type="date" required defaultValue={editing?.date_from ?? data.period?.date_from ?? ""} />
           <Field label="Do datuma" name="to" type="date" required defaultValue={editing?.date_to ?? data.period?.date_to ?? ""} />
         </div>

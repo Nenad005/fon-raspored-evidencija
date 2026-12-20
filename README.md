@@ -212,7 +212,7 @@ Semestar je na predmetu. P i V imaju po dva nastavna časa; fond se ne sabira
 preko termina različitih grupa.
 
 Nedeljni termini generišu buduće časove. Izmene čuvaju prošle i tekuće časove
-i evidenciju. Preklapanje grupe, nastavnika ili prostorije vraća upozorenja
+i evidenciju. Preklapanje grupe ili prostorije vraća upozorenja
 bez upisa, dok korisnik ne potvrdi čuvanje uprkos preklapanju.
 Promena studentske grupe menja samo predmete čiji raspored ima novu grupu i samo buduće dodele.
 
@@ -226,7 +226,7 @@ pokretanja napravi rezervnu kopiju SQLite baze. Migracija stare dodele prenosi
 kao asistentske; administrator potom postavlja profesore na `/organizacija`.
 Stari minimumi u broju prisustava ostaju sačuvani, ali se ne pretvaraju
 automatski u procente. Nova procentualna pravila su početno prazna.
-Uvezeni nedeljni termini bez poznatog nastavnika ostaju bez njega dok se ne izmeni termin.
+Nedeljni termini nemaju izbor nastavnika; evidenciju vodi ceo nastavni tim predmeta.
 Kratki termini Teorije sistema više se ne uvoze; brišu se samo buduće
 instance bez upisanih statusa ili istorije promena.
 Nisu uvedena nova pravila za otkazane i nadoknađene časove.

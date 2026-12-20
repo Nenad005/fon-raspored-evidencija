@@ -347,7 +347,7 @@ test("aktivacija, uloge, QR prijava, aktivni časovi i grupna ispravka evidencij
      const from = localDate(new Date(Date.parse(`${date}T12:00:00Z`) + 7 * 86_400_000));
      const to = localDate(new Date(Date.parse(`${from}T12:00:00Z`) + 14 * 86_400_000));
      const slotData = { ...context, kind: "V", weekday: ((new Date(`${from}T00:00:00Z`).getUTCDay() + 6) % 7) + 1,
-       start: "10:15", duration: 105, teacherId: moderatorId, groups: ["C4"], room: "Org A", from, to };
+       start: "10:15", duration: 105, groups: ["C4"], room: "Org A", from, to };
      assert.equal((await api("/organization/slots", { method: "POST", cookie: assistant, data: slotData })).status, 403);
      assert.equal((await api("/organization/slots", { method: "POST", cookie: moderator, data: { ...slotData, subjectId: other.id } })).status, 403);
      const slotCount = database.prepare("SELECT count(*) AS n FROM weekly_slots").get()?.n;
@@ -363,13 +363,13 @@ test("aktivacija, uloge, QR prijava, aktivni časovi i grupna ispravka evidencij
      assert.equal(slot.value.saved, true, JSON.stringify(slot.value));
      assert.equal(slot.value.instances, 3);
      const anotherGroup = await api("/organization/slots", { method: "POST", cookie: moderator, data: {
-       ...slotData, groups: ["C5"], teacherId: assistantId, room: "Org B",
+       ...slotData, groups: ["C5"], room: "Org B",
      } });
      assert.equal(anotherGroup.value.saved, true, JSON.stringify(anotherGroup.value));
      for (const change of [
-       { groups: ["C4"], teacherId: assistantId, room: "Org C" },
-       { groups: ["C6"], teacherId: moderatorId, room: "Org C" },
-       { groups: ["C6"], teacherId: assistantId, room: "Org A" },
+       { groups: ["C4"], room: "Org C" },
+       { groups: ["C6"], room: "Org B" },
+       { groups: ["C6"], room: "Org A" },
      ]) {
        const conflict = await api("/organization/slots", { method: "POST", cookie: moderator, data: { ...slotData, ...change } });
        assert.equal(conflict.value.saved, false);

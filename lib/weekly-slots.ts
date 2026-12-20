@@ -12,7 +12,6 @@ export const slotFields = organizationContext.extend({
   weekday: z.number().int().min(1).max(7),
   start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   duration: z.number().int().min(90).max(120),
-  teacherId: z.number().int().positive(),
   groups: z.array(z.string().trim().min(1).max(10)).min(1).max(65),
   room: z.string().trim().min(1).max(100),
   from: z.string().refine(validDate),
@@ -47,12 +46,6 @@ export async function saveSlot(user: User, fields: z.infer<typeof slotFields>) {
     if (period && (fields.from < period.date_from || fields.to > period.date_to)) {
       return fail(400, "Termin mora biti u nastavnom periodu semestra predmeta.");
     }
-    const teacher = await tx.teachingAssignment.findUnique({
-      where: { user_id_subject_id_academic_year: {
-        user_id: fields.teacherId, subject_id: fields.subjectId, academic_year: fields.academicYear,
-      } }, include: { user: true },
-    });
-    if (!teacher || teacher.user.role !== "moderator") return fail(400, "Izaberi člana nastavnog tima za ovu godinu.");
     const groups = [...new Set(fields.groups)];
     await requireSubjectGroups(tx, fields.subjectId, fields.academicYear, fields.kind, groups);
     if (fields.id) {
@@ -80,7 +73,6 @@ export async function saveSlot(user: User, fields: z.infer<typeof slotFields>) {
     for (const occurrence of occurrences) for (const other of collisions) {
       if (other.date !== occurrence.date || Number(other.start_at) >= occurrence.end || Number(other.end_at) <= occurrence.start) continue;
       if (other.groups.some((group) => groups.includes(group.group_code))) warnings.add(`Preklapanje grupe: ${other.date}.`);
-      if (other.teacher_id === fields.teacherId) warnings.add(`Preklapanje nastavnika: ${other.date}.`);
       if (other.room.trim().toLocaleLowerCase("sr") === fields.room.toLocaleLowerCase("sr")) warnings.add(`Preklapanje prostorije: ${other.date}.`);
     }
     if (warnings.size && !fields.confirmConflicts) return { saved: false, warnings: [...warnings] };
@@ -91,7 +83,7 @@ export async function saveSlot(user: User, fields: z.infer<typeof slotFields>) {
     const data = {
       subject_id: fields.subjectId, academic_year: fields.academicYear, kind: fields.kind,
       weekday: fields.weekday, start_time: fields.start, duration: fields.duration,
-      teacher_id: fields.teacherId, room: fields.room, date_from: fields.from, date_to: fields.to,
+      room: fields.room, date_from: fields.from, date_to: fields.to,
       groups: { create: groups.map((group_code) => ({ group_code })) },
     };
     const slot = fields.id
@@ -101,7 +93,7 @@ export async function saveSlot(user: User, fields: z.infer<typeof slotFields>) {
       const session = await tx.classSession.create({ data: {
         subject_id: fields.subjectId, academic_year: fields.academicYear, kind: fields.kind,
         date: item.date, start_at: BigInt(item.start), end_at: BigInt(item.end),
-        room: fields.room, teacher_id: fields.teacherId, weekly_slot_id: slot.id,
+        room: fields.room, teacher_id: slot.teacher_id, weekly_slot_id: slot.id,
         groups: { create: groups.map((group_code) => ({ group_code })) },
       } });
       await attachClassMembers(tx, Prisma.sql`class_id = ${session.id}`, Number(now));

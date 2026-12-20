@@ -158,16 +158,17 @@ Ne postoje auditorne i laboratorijske vežbe kao odvojeni tipovi.
 ### 5.4. Termini po grupama
 
 Prikazuju se nedeljni termini, sa tipom, danom, početkom, trajanjem,
-grupama, prostorijom, nastavnikom i datumskim opsegom.
+grupama, prostorijom i datumskim opsegom.
 
 Za novi termin ili izmenu profesor/administrator bira:
 
 1. P ili V;
 2. dan u nedelji, početak i trajanje;
-3. nastavnika iz tima za izabranu godinu;
-4. jednu ili više grupa dodeljenih predmetu i izabranom tipu nastave;
-5. prostoriju;
-6. početni i završni datum važenja.
+3. jednu ili više grupa dodeljenih predmetu i izabranom tipu nastave;
+4. prostoriju;
+5. početni i završni datum važenja.
+
+Nastavnik se ne bira po terminu; evidenciju vodi ceo nastavni tim predmeta.
 
 Za poznate semestre datumi su ograničeni nastavnim periodom iz baze.
 Za novu godinu bez unetog kalendara period se unosi izričito, unutar školske godine.
@@ -177,7 +178,7 @@ Ponuda koristi izvorni raspored predmeta i eksplicitne dodele P/V iz baze za
 izabranu godinu, ne sve fakultetske grupe. Bez tih podataka nema proizvoljnog
 izbora. Iste provere važe na serveru i za pojedinačne i za nedeljne termine.
 
-Server proverava preklapanja **grupe, nastavnika i prostorije**.
+Server proverava preklapanja **grupe i prostorije**.
 Ako ih ima, vraća upozorenja bez upisa. Tek ponovni, izričiti klik
 „Potvrdi uprkos preklapanjima“ dozvoljava čuvanje.
 
@@ -185,8 +186,6 @@ Ako ih ima, vraća upozorenja bez upisa. Tek ponovni, izričiti klik
 Izmena ili uklanjanje menja samo buduće instance; održani i tekući časovi,
 statusi i audit istorija ostaju sačuvani.
 Ako budući čas već ima upisanu evidenciju, operacija se odbija.
-Postojeći uvezeni termini bez poznatog nastavnika tako su i označeni;
-nastavnik se bira pri njihovoj izmeni.
 
 ### 5.5. Minimum prisustva
 
