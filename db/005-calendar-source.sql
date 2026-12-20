@@ -1,0 +1,1 @@
+CREATE TABLE seed_runs (name TEXT PRIMARY KEY) STRICT;

@@ -1,0 +1,1 @@
+ALTER TABLE classes ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0 CHECK (cancelled IN (0, 1));
