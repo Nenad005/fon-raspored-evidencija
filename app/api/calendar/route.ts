@@ -3,10 +3,11 @@ import { prisma } from "../../../lib/prisma";
 import { validDate } from "../../../lib/dates";
 import { api, body, fail, requireUser } from "../../../lib/http";
 import { activityLabels, calendarActivity, type ActivityDay } from "../../../lib/calendar-activities";
-import { readSnapshot } from "../../../lib/snapshot";
+import snapshot from "../../../fixtures/fon.json";
+import type { Snapshot } from "../../../lib/snapshot";
 
 const dateField = z.string().refine(validDate);
-const officialCalendar = readSnapshot().calendar;
+const officialCalendar = snapshot.calendar as Snapshot["calendar"];
 
 export const GET = api(async (request) => {
   await requireUser(request);
