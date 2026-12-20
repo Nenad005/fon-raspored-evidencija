@@ -3,17 +3,33 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "./prisma";
 
-function configuredOrigin(value?: string) {
-  if (!value) return undefined;
+function configuredOrigin(value: string) {
   const url = URL.parse(value);
   if (!url || !["http:", "https:"].includes(url.protocol) || url.pathname !== "/" ||
     url.username || url.password || url.search || url.hash) {
-    throw new Error("APP_PUBLIC_ORIGIN mora biti HTTP(S) adresa bez putanje, npr. https://raspored.example.com.");
+    throw new Error("Adrese u APP_PUBLIC_ORIGIN i APP_ALLOWED_ORIGINS moraju biti HTTP(S) adrese bez putanje.");
   }
   return url;
 }
 
-const publicOrigin = configuredOrigin(process.env.APP_PUBLIC_ORIGIN);
+const publicOrigin = process.env.APP_PUBLIC_ORIGIN?.trim();
+const primaryOrigin = publicOrigin ? configuredOrigin(publicOrigin) : undefined;
+const allowedOrigins = new Map<string, URL>();
+for (const value of (process.env.APP_ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean)) {
+  const url = configuredOrigin(value);
+  allowedOrigins.set(url.origin, url);
+}
+if (primaryOrigin) allowedOrigins.set(primaryOrigin.origin, primaryOrigin);
+
+function requestOrigin(request: NextRequest) {
+  const origin = request.headers.get("origin");
+  const direct = URL.parse(`${request.nextUrl.protocol}//${request.headers.get("host") ?? ""}`);
+  if (origin !== null) {
+    return allowedOrigins.get(origin) ?? (!primaryOrigin && origin === direct?.origin ? direct : undefined);
+  }
+  if (direct && allowedOrigins.has(direct.origin)) return direct;
+  return primaryOrigin ?? direct;
+}
 
 export type Role = "student" | "admin" | "moderator";
 export type User = {
@@ -67,7 +83,7 @@ export async function sessionResponse(request: NextRequest, id?: number) {
     ]);
   }
   response.cookies.set("fon_session", token, {
-    maxAge, secure: (publicOrigin?.protocol ?? request.nextUrl.protocol) === "https:",
+    maxAge, secure: requestOrigin(request)?.protocol === "https:",
     httpOnly: true, sameSite: "lax", path: "/",
   });
   return response;
@@ -82,9 +98,7 @@ export function api<T extends unknown[]>(handler: (request: NextRequest, ...args
   return async (request: NextRequest, ...args: T) => {
     try {
       if (!["GET", "HEAD"].includes(request.method)) {
-        const origin = request.headers.get("origin");
-        const directOrigin = URL.parse(`${request.nextUrl.protocol}//${request.headers.get("host") ?? ""}`)?.origin;
-        if (origin && origin !== (publicOrigin?.origin ?? directOrigin)) {
+        if (request.headers.has("origin") && !requestOrigin(request)) {
           fail(403, "Zahtev sa drugog sajta nije dozvoljen.");
         }
         if (!request.headers.get("content-type")?.startsWith("application/json")) {

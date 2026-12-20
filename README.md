@@ -64,12 +64,14 @@ Na kućnom serveru, u kloniranom repozitorijumu, napravi `.env`:
 ```dotenv
 PROD_BIND=192.168.1.106
 PROD_PORT=3001
-APP_PUBLIC_ORIGIN=https://moj-raspored.duckdns.org
+APP_PUBLIC_ORIGIN=https://fon-raspored-evidencija.duckdns.org
 ```
 
-Zameni primer domena stvarnim DuckDNS nazivom. `APP_PUBLIC_ORIGIN` je adresa
-koju vidi pregledač, uključujući `https://`. Aplikacija je koristi za proveru
-porekla zahteva i za `Secure` kolačić, iako NPM do aplikacije ide preko HTTP-a.
+Produkcijski Compose dozvoljava `http://192.168.1.106:3001` i
+`https://fon-raspored-evidencija.duckdns.org`. Listu možeš promeniti preko
+`APP_ALLOWED_ORIGINS` (adrese razdvojene zarezom). `APP_PUBLIC_ORIGIN` postavlja
+glavnu adresu iza proxy-ja. Prijava preko HTTPS domena koristi `Secure`
+kolačić; direktna LAN prijava preko HTTP-a koristi običan `HttpOnly` kolačić.
 Taj `.env` ostaje na serveru i ne ulazi u Git ni Docker sliku.
 
 ```sh

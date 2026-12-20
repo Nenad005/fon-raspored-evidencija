@@ -68,6 +68,15 @@ test("aktivacija, uloge, zakazivanje i ispravka evidencije", { timeout: 30_000 }
     const admin = await activate("admin");
     const student = await activate("student");
     const moderator = await activate("moderator");
+    for (const entry of (process.env.APP_ALLOWED_ORIGINS ?? "").split(",").map((entry) => entry.trim()).filter(Boolean)) {
+      const origin = new URL(entry);
+      const login = await api("/auth/login", {
+        method: "POST", origin: origin.origin, data: { username: "student", password: "student-test-password" },
+      });
+      assert.equal(login.status, 200);
+      assert.ok(login.cookie);
+      assert.equal(login.secureCookie, origin.protocol === "https:");
+    }
     const wrongScheme = new URL(browserOrigin);
     wrongScheme.protocol = wrongScheme.protocol === "https:" ? "http:" : "https:";
     assert.equal((await api("/me", {

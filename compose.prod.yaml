@@ -9,6 +9,7 @@ services:
     restart: unless-stopped
     environment:
       APP_PUBLIC_ORIGIN: "${APP_PUBLIC_ORIGIN:-}"
+      APP_ALLOWED_ORIGINS: "${APP_ALLOWED_ORIGINS:-http://192.168.1.106:3001,https://fon-raspored-evidencija.duckdns.org}"
     ports:
       - "${PROD_BIND:-127.0.0.1}:${PROD_PORT:-3001}:3000"
     volumes:
