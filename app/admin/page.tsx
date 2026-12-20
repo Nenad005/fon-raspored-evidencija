@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ClassRow } from "../../lib/schedule";
-import { localDate, weekFrom } from "../../lib/dates";
+import { localDate, weekFrom, winter } from "../../lib/dates";
 import { AdministrationForms, ClassForm } from "../../components/admin-forms";
 import { ClassList, type Schedule, WeekFilters } from "../../components/classes";
 import { fullName, type Options, Roster } from "../../components/staff";
@@ -10,15 +10,16 @@ import { Button, Feedback, Select, request, useData } from "../../components/sha
 
 export default function Page() {
   const options = useData<Options>("/api/admin/options");
-  const [date, setDate] = useState(() => localDate());
+  const [date, setDate] = useState("");
   const [group, setGroup] = useState("");
   const [student, setStudent] = useState("");
   const [roster, setRoster] = useState<ClassRow | null>(null);
   const [editing, setEditing] = useState<ClassRow | null | undefined>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [from, to] = weekFrom(date);
-  const schedule = useData<Schedule>(options.data?.groups ?
+  const [from, to] = weekFrom(date || winter.from);
+  useEffect(() => setDate(localDate()), []);
+  const schedule = useData<Schedule>(date && options.data?.groups ?
     `/api/schedule?from=${from}&to=${to}&group=${group}${student ? `&student=${student}` : ""}` : null);
   const refresh = () => { options.refresh(); schedule.refresh(); };
   return <div className="stack">
@@ -28,7 +29,7 @@ export default function Page() {
     {options.data?.groups && <>
       <AdministrationForms options={options.data} refresh={refresh} />
       <div className="row">
-        <WeekFilters from={date} change={setDate} />
+        <WeekFilters from={date || from} change={setDate} />
         <Select label="Grupa" value={group} onChange={(event) => { setGroup(event.target.value); setStudent(""); }}>
           <option value="">Sve grupe</option>{options.data.groups.map((item) => <option key={item.code}>{item.code}</option>)}
         </Select>

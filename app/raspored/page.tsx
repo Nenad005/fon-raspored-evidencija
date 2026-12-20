@@ -1,29 +1,55 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CalendarDays, CalendarPlus, Download, Notebook, Projector, Users } from "lucide-react";
 import { createCalendar, googleCalendar } from "../../lib/calendar";
 import { localDate, weekFrom, winter } from "../../lib/dates";
-import { ClassList, DateFilters, type Schedule, WeekFilters } from "../../components/classes";
+import { ClassList, DateFilters, DayStrip, type Schedule, WeekFilters } from "../../components/classes";
 import { Button, Card, Feedback, request, useData } from "../../components/shared";
+import type { User } from "../../lib/http";
 
 export default function Page() {
-  const [date, setDate] = useState(() => localDate());
+  const [date, setDate] = useState("");
   const [now, setNow] = useState(Date.now);
   const [exportPeriod, setExportPeriod] = useState([winter.from, winter.to]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(0);
-  const [from, to] = weekFrom(date);
-  const schedule = useData<Schedule>(`/api/schedule?from=${from}&to=${to}`);
+  const [from, to] = weekFrom(date || winter.from);
+  const schedule = useData<Schedule>(date ? `/api/schedule?from=${from}&to=${to}` : null);
+  const profile = useData<User>("/api/me");
+  const weekdays = schedule.data?.classes.map((item) => item.date) ?? [];
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const selected = (weekday === 0 || weekday === 6) && !weekdays.includes(date) ? weekdays[0] ?? from : date || from;
+  const daily = schedule.data && {
+    classes: schedule.data.classes.filter((item) => item.date === selected),
+    holidays: schedule.data.holidays.filter((item) => item.date === selected),
+  };
   useEffect(() => {
+    setDate(localDate());
     const tick = setInterval(() => setNow(Date.now()), 10_000);
     return () => clearInterval(tick);
   }, []);
-  return <div className="stack">
-    <h1>Moj raspored</h1>
-    <WeekFilters from={date} change={setDate} />
+  return <div className="center-page student-schedule">
+    <div className="page-heading">
+      <h1>Raspored nastave</h1>
+      <p><strong className="semester">Zimski</strong> semestar 2026/27</p>
+    </div>
+    {profile.data && <div className="schedule-identity">
+      <CalendarDays size={18} /> Moj raspored <span className="identity-line" /> <Users size={18} />
+      {profile.data.group_code ?? "Grupa nije dodeljena"}
+    </div>}
+    <div className="week-selector">
+      <WeekFilters from={date || from} change={setDate} />
+      <DayStrip from={from} to={to} selected={selected} available={weekdays} select={setDate} />
+    </div>
+    <div className="schedule-legend" aria-label="Legenda rasporeda">
+      <span className="type-chip lecture"><Projector size={15} /> Predavanje</span>
+      <span className="type-chip exercise"><Notebook size={15} /> Vežbe</span>
+    </div>
     <Feedback error={error || schedule.error} />
-    {schedule.data && <ClassList schedule={schedule.data} actions={(item) => <>
-      {!item.cancelled && <a href={googleCalendar(item)} target="_blank" rel="noreferrer">Google kalendar</a>}
+    {daily && <ClassList schedule={daily} daily actions={(item) => <>
+      {!item.cancelled && <a className="icon-button calendar-link" href={googleCalendar(item)} target="_blank" rel="noreferrer"
+        title="Dodaj u Google kalendar" aria-label={`Dodaj ${item.subject} u Google kalendar`}><CalendarPlus size={17} /></a>}
       {!item.cancelled && item.status !== "present" && item.start_at <= now && now < item.end_at &&
         <Button disabled={busy === item.id} onClick={async () => {
           setBusy(item.id); setError("");
@@ -32,8 +58,6 @@ export default function Page() {
           finally { setBusy(0); }
         }}>Potvrdi prisustvo</Button>}
     </>} />}
-    {schedule.data?.holidays.filter((day) => ![0, 6].includes(new Date(`${day.date}T00:00:00Z`).getUTCDay()))
-      .map((day) => <small key={day.date}>{day.date} · {day.name}</small>)}
     <Card title="Izvoz rasporeda">
       <div className="row">
         <DateFilters from={exportPeriod[0]} to={exportPeriod[1]} change={(a, b) => setExportPeriod([a, b])} />
@@ -48,7 +72,7 @@ export default function Page() {
             setTimeout(() => URL.revokeObjectURL(url), 1000);
           } catch (err) { setError((err as Error).message); }
           finally { setBusy(0); }
-        }}>Preuzmi .ics</Button>
+        }}><Download size={15} /> Preuzmi .ics</Button>
       </div>
       <small>Za ceo period u Google Calendar-u koristi Podešavanja → Uvoz i izvoz. Izmene se ne sinhronizuju automatski.</small>
     </Card>

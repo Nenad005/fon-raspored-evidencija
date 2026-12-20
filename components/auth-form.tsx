@@ -2,13 +2,18 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { KeyRound, LogIn } from "lucide-react";
 import type { User } from "../lib/http";
 import { Button, Card, Feedback, Field, request } from "./shared";
 
 export function AuthForm({ activation = false }: { activation?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  return <div className="narrow"><h1>{activation ? "Aktivacija naloga" : "Prijava"}</h1>
+  return <div className="center-page auth-page"><div className="page-heading">
+    <span className="icon-tile">{activation ? <KeyRound size={22} /> : <LogIn size={22} />}</span>
+    <h1>{activation ? "Aktivacija naloga" : "Prijava"}</h1>
+    <p>{activation ? "Upotrebi jednokratni kod i postavi svoju lozinku." : "Pristupi rasporedu i evidenciji prisustva."}</p>
+  </div>
     <Card><form className="stack" onSubmit={async (event) => {
       event.preventDefault();
       const form = Object.fromEntries(new FormData(event.currentTarget));
