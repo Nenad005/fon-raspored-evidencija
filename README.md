@@ -11,7 +11,7 @@ npm run db:seed
 npm run dev
 ```
 
-Otvori `http://localhost:3000`. Komanda za seed prvi put ispisuje jednokratne
+Otvori `http://localhost:3000`. Komanda za seed prvi put ispisuje jednokratne  .
 kodove za naloge `admin`, `moderator` i `student`. Na stranici **Prvi pristup**
 korisnik upisuje kod i bira lozinku; posle toga se prijavljuje lozinkom.
 Baza je u `var/evidencija.sqlite`. Ponovljeni seed ne menja lozinke, dodele,
