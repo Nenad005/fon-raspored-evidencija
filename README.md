@@ -1,0 +1,68 @@
+# FON Evidencija
+
+MVP za studentski raspored i evidenciju prisustva. Koristi Next.js, React,
+TypeScript, SQLite (`node:sqlite`) i sopstveni REST API. SQL migracije se
+primenjuju automatski pri prvom pristupu bazi. Potreban je Node.js 24 ili noviji.
+
+```sh
+npm ci
+npm run db:seed
+npm run dev
+```
+
+Otvori `http://localhost:3000`. Komanda za seed prvi put ispisuje jednokratne
+kodove za naloge `admin`, `moderator` i `student`. Na stranici **Prvi pristup**
+korisnik upisuje kod i bira lozinku; posle toga se prijavljuje lozinkom.
+Baza je u `var/evidencija.sqlite`. Ponovljeni seed ne menja lozinke, dodele,
+izmenjene časove ili evidentirana prisustva. Za drugi lokalni primerak može
+se postaviti `APP_DB`, npr. `APP_DB=var/demo.sqlite` za seed i server.
+`npm run db:seed -- --nova-aktivacija` izdaje nove kodove samo za tri demo naloga.
+
+## Lokalni uvoz stvarnog studentskog naloga
+
+Neobavezni `data/` sadrži privatne izvoze i ne ulazi u Git. Ako su dostupni
+`studenti.csv`, `predmeti.csv` i `upisani_predmeti.csv`, nakon seed-a pokreni:
+
+```sh
+npm run db:student -- BROJ_INDEKSA
+```
+
+Uvoz izračuna grupu iz javnih FON raspona, pripremi nalog i prikaže jednokratni
+kod. Komanda sa `--nova-aktivacija` izdaje novi kod i odjavljuje prethodne
+sesije. Ponovni uvoz bez tog argumenta čuva postojeću prijavu i grupu.
+Članstva iz prethodnih godina su istorija upisa, ne potvrde prisustva.
+
+## Tok za odbranu
+
+1. **Student** otvara nedeljni raspored i profil. Na času koji je u toku može
+   da potvrdi prisustvo. Raspored za izabrani opseg izvozi kao `.ics`, a
+   pojedinačni čas može da otvori u Google Calendar-u.
+2. **Administrator** bira grupu ili studenta, dodaje, pomera ili otkazuje
+   budući čas. Može da promeni grupu studentu, dodeli moderatora sa iste
+   katedre, postavi minimum po predmetu i otvori zbirnu statistiku.
+3. **Moderator** bira dodeljeni predmet i održani čas. Sa razlogom ispravlja
+   status studenta. U bazi ostaju ko je menjao, razlog, datum i prethodni status.
+
+Javni FON nedeljni raspored se nalazi u `fixtures/fon.json`, zajedno sa
+rasponima grupa i javnim akademskim kalendarom. Seed iz njega stvara datirane
+časove za zimu 2026/27. Časovi koji su već započeli pre dodele vode se kao
+„Nije evidentirano“ dok se status ne upiše; nove dodele se prate i posle
+završetka časa bez potvrde računaju se kao odsustvo. Google integracija je
+jednokratni uvoz ili dodavanje pojedinačnog događaja, bez sinhronizacije.
+
+## Gde je koji deo
+
+- `app/` – javne, studentske, administratorske i moderatorske stranice.
+- `app/api/` – JSON rute, uključujući registraciju aktivacionim kodom, prijavu
+  i odjavu; `GET`, `POST`, `PATCH` i `DELETE`; sesija i dozvola proveravaju se na serveru.
+- `db/` – kreiranje tabela, dodavanje kolona, indeksiranje i ograničenja.
+- `lib/` – pristup bazi, pravila rasporeda, datum i format kalendara.
+- `components/` – zajedničke forme, dugmad, polja i prikaz termina.
+
+```sh
+npm run check
+npm run build
+npm run test:smoke
+```
+
+Smoke provera koristi zasebnu privremenu bazu i prethodno izgrađenu aplikaciju.
