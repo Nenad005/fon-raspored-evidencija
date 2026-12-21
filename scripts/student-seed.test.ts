@@ -89,10 +89,16 @@ ISiT,4,ELECTIVE,NE KORISTITI
     assert.equal(db.prepare(`SELECT count(*) AS n FROM enrollments e JOIN users u ON u.id = e.student_id
       WHERE u.username = '2020/0001' AND e.academic_year = '2025/26'`).get()?.n, 1);
     assert(compareSync("student", String(db.prepare("SELECT credential FROM users WHERE id = ?").get(student)?.credential)));
+    // Past classes are listed in the schedule as unrecorded, never as absences.
+    assert(Number(db.prepare(`SELECT count(*) AS n FROM attendance a JOIN classes c ON c.id = a.class_id
+      WHERE a.student_id = ? AND c.start_at < ? AND a.tracked = 0 AND a.status IS NULL`).get(student, Date.now())?.n) > 0);
+    assert.equal(db.prepare(`SELECT count(*) AS n FROM attendance a JOIN classes c ON c.id = a.class_id
+      WHERE c.start_at < ? AND a.tracked = 1 AND a.status IS NULL`).get(Date.now())?.n, 0);
     const old = Number(db.prepare(`SELECT id FROM classes WHERE kind = 'V' AND start_at < ?
       AND subject_id = (SELECT id FROM subjects WHERE name = 'Projektovanje softvera') LIMIT 1`).get(Date.now())?.id);
     assert(old);
-    db.prepare("INSERT INTO attendance (class_id, student_id, tracked, status, group_code) VALUES (?, ?, 1, 'present', 'C1')").run(old, student);
+    db.prepare(`INSERT INTO attendance (class_id, student_id, tracked, status, group_code) VALUES (?, ?, 1, 'present', 'C1')
+      ON CONFLICT(class_id, student_id) DO UPDATE SET tracked = 1, status = 'present', group_code = 'C1'`).run(old, student);
     db.prepare(`INSERT INTO attendance_changes (class_id, student_id, previous, status, reason, changed_by, changed_at)
       VALUES (?, ?, 'absent', 'present', 'Istorija', (SELECT id FROM users WHERE username = 'moderator'), ?)`).run(old, student, Date.now());
     const history = db.prepare("SELECT * FROM attendance WHERE class_id = ? AND student_id = ?").get(old, student);

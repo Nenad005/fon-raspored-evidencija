@@ -133,9 +133,10 @@ export function seedStudents(data: ReturnType<typeof readSeedStudents>, credenti
   run(`DELETE FROM attendance WHERE student_id IN (SELECT id FROM seed_student_ids)
     AND status IS NULL AND class_id IN (SELECT id FROM classes WHERE academic_year = ? AND start_at > ?)
     AND NOT EXISTS (SELECT 1 FROM attendance_changes h WHERE h.class_id = attendance.class_id AND h.student_id = attendance.student_id)`, year, now);
+  // Classes that started before the assignment stay untracked ("Nije evidentirano"), never absences.
   run(`INSERT OR IGNORE INTO attendance (class_id, student_id, tracked, group_code)
-    SELECT cm.class_id, cm.student_id, 1, cm.group_code FROM class_members cm JOIN seed_student_ids i ON i.id = cm.student_id
-    JOIN classes c ON c.id = cm.class_id WHERE c.academic_year = ? AND cm.start_at > ?`, year, now);
+    SELECT cm.class_id, cm.student_id, cm.start_at > ?, cm.group_code FROM class_members cm JOIN seed_student_ids i ON i.id = cm.student_id
+    JOIN classes c ON c.id = cm.class_id WHERE c.academic_year = ?`, now, year);
   const groups = get<{ n: number }>(`SELECT count(*) AS n FROM enrollment_groups eg JOIN seed_student_ids i ON i.id = eg.student_id
     WHERE eg.academic_year = ?`, year)!.n;
   db.exec("DROP TABLE seed_student_ids");
