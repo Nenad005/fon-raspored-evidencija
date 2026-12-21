@@ -8,6 +8,7 @@ import { summerSubjects } from "../lib/subject-catalog.ts";
 import { hashSync } from "bcryptjs";
 import { readSeedAssignments, readSeedStudents, readSeedTeachers } from "../lib/seed-data.ts";
 import { seedStudents, writeStudentSeedReport } from "../lib/seed-students.ts";
+import { qualityMinimum, qualitySubject, seedAttendance } from "../lib/seed-attendance.ts";
 
 const args = process.argv.slice(2);
 if (args.some((arg) => arg !== "--test-passwords")) {
@@ -143,11 +144,12 @@ if (testPasswords) {
       teacher.id, subject.id, assignment.academicYear, Number(assignment.profesor));
     }
     const studentSummary = seedStudents(studentData!, testPasswords.student, groupYear);
+    const attendance = seedAttendance(groupYear);
     for (const role of ["admin", "moderator", "student"] as const) {
       run("UPDATE users SET credential = ?, activated = 1 WHERE role = ?", testPasswords[role], role);
     }
     run("DELETE FROM auth_sessions");
-    return { teachers: count, students: studentSummary };
+    return { teachers: count, students: studentSummary, attendance };
   });
   console.log(`Nastavnički nalozi iz CSV-a: ${teachers.length}; novokreirani: ${added.teachers}. Korisničko ime je id_nastavnika.`);
   console.log(`Predmetne dodele: ${assignments.length}; profesorske: ${assignments.filter((row) => row.profesor).length}; asistentske: ${assignments.filter((row) => !row.profesor).length}.`);
@@ -155,6 +157,7 @@ if (testPasswords) {
   console.log(`Studenti iz CSV-a: ${added.students.total}; novokreirani: ${added.students.created}; redovi upisa: ${added.students.enrollmentRows}.`);
   console.log(`Grupe za ${groupYear}: ${added.students.groups} dodela po predmetu i tipu nastave, samo iz FON rasporeda.`);
   console.log(`Upisi bez jednoznačne grupe: ${added.students.unresolved.length}. Izveštaj: ${writeStudentSeedReport(added.students.unresolved)}`);
+  console.log(`Nasumično prisustvo za održane časove: ${added.attendance.present} prisutnih, ${added.attendance.absent} odsutnih. ${qualitySubject}: minimum ${qualityMinimum}% za P i V.`);
   console.log("Test prijava: admin / admin; zaposleni / moderator; studenti / student. Svi nalozi su aktivirani.");
 }
 console.log(`Časovi: ${get<{ count: number }>("SELECT count(*) AS count FROM classes")!.count}`);

@@ -24,6 +24,7 @@ SECOND,Teorija verovatnoće
 THIRD,Projektovanje softvera
 FOURTH,Internet tehnologije
 ELECTIVE,E-obrazovanje
+QUALITY,Osnove kvaliteta
 `);
   writeFileSync(join(data, "nastavni_plan.csv"), `program,godina_studija,sifra_predmeta,modul
 ISiT,1,FIRST,
@@ -32,12 +33,14 @@ ISiT,2,SECOND,NE KORISTITI
 ISiT,3,THIRD,NE KORISTITI
 ISiT,4,FOURTH,NE KORISTITI
 ISiT,4,ELECTIVE,NE KORISTITI
+ISiT,4,QUALITY,NE KORISTITI
 `);
   const courses = ["FIRST", "SECOND", "THIRD", "FOURTH", "ELECTIVE"];
   const enrollments: string[] = [];
   for (let index = 1; index <= 201; index += 1) for (const course of courses) {
     enrollments.push(`2024/${String(index).padStart(4, "0")},${course},${winter.year},Test upis`);
   }
+  for (let index = 2; index <= 41; index += 1) enrollments.push(`2024/${String(index).padStart(4, "0")},QUALITY,${winter.year},Test upis`);
   for (const course of courses.slice(0, 4)) enrollments.push(`2024/9999,${course},${winter.year},Test upis`);
   enrollments.push("2020/0001,FIRST,2025/26,Istorijski upis", `2024/0000,FIRST,${winter.year},Test upis`);
   writeFileSync(join(data, "upisani_predmeti.csv"), "broj_indeksa,sifra_predmeta,skolska_godina,izvor\n" + enrollments.join("\n") + "\n");
@@ -89,9 +92,28 @@ ISiT,4,ELECTIVE,NE KORISTITI
     assert.equal(db.prepare(`SELECT count(*) AS n FROM enrollments e JOIN users u ON u.id = e.student_id
       WHERE u.username = '2020/0001' AND e.academic_year = '2025/26'`).get()?.n, 1);
     assert(compareSync("student", String(db.prepare("SELECT credential FROM users WHERE id = ?").get(student)?.credential)));
-    // Past classes of the school year are listed in the schedule; without a status they count as absences.
-    assert(Number(db.prepare(`SELECT count(*) AS n FROM attendance a JOIN classes c ON c.id = a.class_id
-      WHERE a.student_id = ? AND c.end_at <= ?`).get(student, Date.now())?.n) > 0);
+    // Every finished class gets a random status; Osnove kvaliteta requires 51% and 95% of its students meet it.
+    assert.equal(db.prepare(`SELECT count(*) AS n FROM attendance a JOIN classes c ON c.id = a.class_id
+      WHERE c.end_at <= ? AND c.cancelled = 0 AND a.status IS NULL`).get(Date.now())?.n, 0);
+    const statuses = db.prepare(`SELECT a.status FROM attendance a JOIN classes c ON c.id = a.class_id
+      WHERE c.end_at <= ? GROUP BY a.status`).all(Date.now()).map((row) => String(row.status));
+    assert.deepEqual(statuses.sort(), ["absent", "present"]);
+    assert.deepEqual({ ...db.prepare(`SELECT minimum_percent_p, minimum_percent_v FROM subject_rules
+      WHERE academic_year = ? AND subject_id = (SELECT id FROM subjects WHERE name = 'Osnove kvaliteta')`).get(winter.year) },
+    { minimum_percent_p: 51, minimum_percent_v: 51 });
+    const quality = db.prepare(`SELECT a.student_id, count(*) AS planned, sum(a.status = 'present') AS present,
+        sum(c.end_at <= ?) AS finished
+      FROM attendance a JOIN classes c ON c.id = a.class_id
+      WHERE c.cancelled = 0 AND c.subject_id = (SELECT id FROM subjects WHERE name = 'Osnove kvaliteta')
+      GROUP BY a.student_id, c.kind`).all(Date.now()).map((row) => ({
+      student: Number(row.student_id), required: Math.ceil(Number(row.planned) * 0.51),
+      present: Number(row.present), finished: Number(row.finished) }));
+    const qualityStudents = new Set(quality.map((row) => row.student));
+    assert.equal(qualityStudents.size, 40);
+    if (quality.every((row) => row.finished >= row.required)) {
+      const failing = new Set(quality.filter((row) => row.present < row.required).map((row) => row.student));
+      assert.equal(qualityStudents.size - failing.size, Math.ceil(qualityStudents.size * 0.95));
+    }
     const old = Number(db.prepare(`SELECT id FROM classes WHERE kind = 'V' AND start_at < ?
       AND subject_id = (SELECT id FROM subjects WHERE name = 'Projektovanje softvera') LIMIT 1`).get(Date.now())?.id);
     assert(old);

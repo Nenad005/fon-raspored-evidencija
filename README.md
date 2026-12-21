@@ -74,6 +74,13 @@ Upisi kojima godina nije jednoznačna ostaju bez grupe i navode se u izveštaju
 `var/seed-reports/studenti-grupe-*.csv`. Postojeća istorija i ručno promenjene
 grupe se ne menjaju.
 
+Na kraju test seed nasumično upisuje prisustvo ili odsustvo za svaki održan čas
+koji još nema status. Svaki student ima svoju sklonost dolasku, a u prve dve i
+poslednje dve nedelje semestra prisustvo je veće. Predmet **Osnove kvaliteta**
+dobija minimum 51% za predavanja i za vežbe; tačno 95% (zaokruženo naviše)
+njegovih studenata ispunjava oba minimuma, a ostali ne ispunjavaju bar jedan.
+Već upisani statusi i istorija izmena se ne menjaju.
+
 Provera podataka ne menja bazu ni izvorne CSV fajlove:
 
 ```sh
