@@ -8,7 +8,12 @@ export const activityLabels = {
 } as const;
 
 export type Activity = keyof typeof activityLabels;
-export type ActivityDay = { date: string; name: string; activity: Activity; editable: boolean };
+export type ActivityDay = {
+  date: string;
+  name: string;
+  activity: Activity;
+  editable: boolean;
+};
 
 const sourceCategories: Record<string, Activity> = {
   "nastavni dan": "teaching",
@@ -18,6 +23,9 @@ const sourceCategories: Record<string, Activity> = {
   "bez nastavnih aktivnosti": "quiet",
 };
 
-export function calendarActivity(category: string, teaching: boolean): Activity {
+export function calendarActivity(
+  category: string,
+  teaching: boolean,
+): Activity {
   return sourceCategories[category] ?? (teaching ? "teaching" : "break");
 }

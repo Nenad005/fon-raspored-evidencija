@@ -6,8 +6,14 @@ import { subjectGroups } from "../../../../lib/subject-groups";
 
 export const GET = api(async (request) => {
   const user = await requireUser(request, "admin", "moderator");
-  const subject = z.coerce.number().int().positive().parse(request.nextUrl.searchParams.get("subject"));
-  const year = schoolYear.parse(request.nextUrl.searchParams.get("academicYear"));
+  const subject = z.coerce
+    .number()
+    .int()
+    .positive()
+    .parse(request.nextUrl.searchParams.get("subject"));
+  const year = schoolYear.parse(
+    request.nextUrl.searchParams.get("academicYear"),
+  );
   return prisma.$transaction(async (tx) => {
     await requireSubject(tx, user, subject, year, true);
     return { groups: await subjectGroups(tx, subject, year) };

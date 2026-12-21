@@ -145,7 +145,7 @@ Forma ne kreira nove naloge. Dodela nije ograničena starim uslovom iste katedre
 
 ### 5.3. Fond i tipovi nastave
 
-Podaci se čitaju iz baze, bez polja za ručno menjanje:
+Fond je isti za sve predmete i ne menja se ručno:
 
 - P: dva nastavna časa nedeljno;
 - V: dva nastavna časa nedeljno.

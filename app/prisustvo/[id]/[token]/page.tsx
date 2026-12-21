@@ -8,7 +8,11 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default async function Page({ params }: { params: Promise<{ id: string; token: string }> }) {
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ id: string; token: string }>;
+}) {
   const { id, token } = await params;
   if (!/^[1-9]\d*$/.test(id) || !/^[A-Za-z0-9_-]{43}$/.test(token)) notFound();
   return <AttendanceCheckIn id={id} token={token} />;

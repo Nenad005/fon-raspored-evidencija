@@ -21,7 +21,6 @@ model StudyGroup {
   year        Int
   program     String
   module      String?
-  users       User[]
   classes     ClassGroup[]
   attendance  Attendance[]
   enrollments EnrollmentGroup[]
@@ -37,20 +36,16 @@ model User {
   email       String             @default("")
   role        String
   department  String?
-  group_code  String?
   credential  String
   activated   Int                @default(0)
   program     String?
   office      Department?        @relation(fields: [department], references: [code])
-  group       StudyGroup?        @relation(fields: [group_code], references: [code])
   sessions    AuthSession[]
   enrollments Enrollment[]
   attendance  Attendance[]
   changes     AttendanceChange[]
   qrCodes     AttendanceQr[]
   assignments TeachingAssignment[]
-  teaching    ClassSession[] @relation("ClassTeacher")
-  slots       WeeklySlot[]
 
   @@map("users")
 }
@@ -69,8 +64,6 @@ model Subject {
   name        String         @unique
   department  String?
   semester    String         @default("zimski")
-  lecture_hours Int          @default(2)
-  exercise_hours Int         @default(2)
   office      Department?    @relation(fields: [department], references: [code])
   enrollments Enrollment[]
   rules       SubjectRule[]
@@ -99,7 +92,7 @@ model Enrollment {
   source         String
   student        User              @relation(fields: [student_id], references: [id])
   subject        Subject           @relation(fields: [subject_id], references: [id])
-  groupOverrides EnrollmentGroup[]
+  groups EnrollmentGroup[]
 
   @@id([student_id, subject_id, academic_year])
   @@index([subject_id], map: "enrollments_by_subject")
@@ -116,16 +109,13 @@ model EnrollmentGroup {
   enrollment    Enrollment @relation(fields: [student_id, subject_id, academic_year], references: [student_id, subject_id, academic_year])
 
   @@id([student_id, subject_id, academic_year, kind])
+  @@index([subject_id, academic_year, kind, group_code], map: "enrollment_groups_by_class")
   @@map("enrollment_groups")
 }
 
 model SubjectRule {
   subject_id     Int
   academic_year  String
-  lecture_hours  Int?
-  exercise_hours Int?
-  min_lectures   Int?
-  min_exercises  Int?
   minimum_percent_p Int?
   minimum_percent_v Int?
   subject        Subject @relation(fields: [subject_id], references: [id])
@@ -165,13 +155,11 @@ model WeeklySlot {
   weekday Int
   start_time String
   duration Int
-  teacher_id Int?
   room String
   date_from String
   date_to String
   active Int @default(1)
   subject Subject @relation(fields: [subject_id], references: [id])
-  teacher User? @relation(fields: [teacher_id], references: [id])
   groups WeeklySlotGroup[]
   classes ClassSession[]
 
@@ -205,9 +193,7 @@ model ClassSession {
   end_at        BigInt
   room          String
   cancelled     Int          @default(0)
-  teacher_id    Int?
   weekly_slot_id Int?
-  teacher       User? @relation("ClassTeacher", fields: [teacher_id], references: [id])
   weeklySlot    WeeklySlot? @relation(fields: [weekly_slot_id], references: [id])
   subject       Subject      @relation(fields: [subject_id], references: [id])
   groups        ClassGroup[]

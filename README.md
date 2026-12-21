@@ -217,8 +217,11 @@ Prazno ili 0 znači neobavezno prisustvo.
 SQL migracije se automatski izvršavaju pri pokretanju. Pre produkcijskog
 pokretanja napravi rezervnu kopiju SQLite baze. Migracija stare dodele prenosi
 kao asistentske; administrator potom postavlja profesore na `/organizacija`.
-Stari minimumi u broju prisustava ostaju sačuvani, ali se ne pretvaraju
-automatski u procente. Nova procentualna pravila su početno prazna.
+Migracija 014 uklanja stare minimume u broju dolazaka, fiksni fond časova
+i nastavnika pojedinačnog termina. Procentualna pravila ostaju nepromenjena.
+Migracija 015 prenosi postojeće dodele časovima iz podrazumevane grupe u
+`enrollment_groups` po predmetu, godini i tipu nastave. Grupa na samom
+prisustvu ostaje istorijski podatak i ne menja se naknadnim premeštanjem.
 Nedeljni termini nemaju izbor nastavnika; evidenciju vodi ceo nastavni tim predmeta.
 Kratki termini Teorije sistema više se ne uvoze; brišu se samo buduće
 instance bez upisanih statusa ili istorije promena.

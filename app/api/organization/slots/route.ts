@@ -9,5 +9,11 @@ export const POST = api(async (request) => {
 });
 export const DELETE = api(async (request) => {
   const user = await requireUser(request, "admin", "moderator");
-  return deleteSlot(user, await body(request, organizationContext.extend({ id: z.number().int().positive() })));
+  return deleteSlot(
+    user,
+    await body(
+      request,
+      organizationContext.extend({ id: z.number().int().positive() }),
+    ),
+  );
 });
