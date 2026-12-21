@@ -13,7 +13,7 @@ const collator = new Intl.Collator("sr-Cyrl");
 const byCode = (a: string, b: string) => a.localeCompare(b, "sr", { numeric: true });
 
 // Called inside the demo seeder's transaction. Never changes a past attendance snapshot.
-export function seedStudents(data: ReturnType<typeof readSeedStudents>, credential: string, year: string) {
+export function seedStudents(data: ReturnType<typeof readSeedStudents>, credential: string, year: string, activated = true) {
   const now = Date.now();
   const subjects = new Map(all<{ id: number; name: string }>("SELECT id, name FROM subjects").map((row) => [row.name, row.id]));
   const students = new Map<string, Student>();
@@ -23,7 +23,7 @@ export function seedStudents(data: ReturnType<typeof readSeedStudents>, credenti
     if (existing && existing.role !== "student") throw new Error(`Indeks ${row.broj_indeksa} pripada nalogu druge uloge.`);
     if (!existing) {
       run(`INSERT INTO users (username, first_name, last_name, email, role, program, credential, activated)
-        VALUES (?, ?, ?, ?, 'student', ?, ?, 1)`, row.broj_indeksa, row.ime, row.prezime, row.email, row.smer || null, credential);
+        VALUES (?, ?, ?, ?, 'student', ?, ?, ?)`, row.broj_indeksa, row.ime, row.prezime, row.email, row.smer || null, credential, Number(activated));
       created += 1;
     } else if (!existing.program && row.smer) {
       run("UPDATE users SET program = ? WHERE id = ?", row.smer, existing.id);

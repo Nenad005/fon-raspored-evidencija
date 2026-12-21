@@ -175,9 +175,12 @@ Neobavezni `data/` sadrži privatne izvoze i ne ulazi u Git. Ako su dostupni
 npm run db:student -- BROJ_INDEKSA
 ```
 
-Uvoz izračuna grupu iz javnih FON raspona, pripremi nalog i prikaže jednokratni
-kod. Komanda sa `--nova-aktivacija` izdaje novi kod i odjavljuje prethodne
-sesije. Ponovni uvoz bez tog argumenta čuva postojeću prijavu i grupu.
+Uvoz koristi istu dodelu grupa kao `db:seed`: zvanični FON raspon prezimena, a
+za modulske godine podelu po prezimenu unutar godine i smera. Zato se uvoze i
+ostali studenti iz CSV-a, ali kao neaktivirani nalozi bez poznatog koda
+(`npm run db:reactivate`). Izabrani student dobija jednokratni kod. Komanda sa
+`--nova-aktivacija` izdaje novi kod i odjavljuje prethodne sesije. Ponovni uvoz
+bez tog argumenta čuva postojeću prijavu i dodeljene grupe.
 Članstva iz prethodnih godina su istorija upisa, ne potvrde prisustva.
 
 ## Tok za odbranu
