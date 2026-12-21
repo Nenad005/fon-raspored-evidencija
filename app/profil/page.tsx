@@ -46,7 +46,7 @@ export default function Page() {
         <Button disabled={busy}>Sačuvaj</Button>
       </form>
     </Card>}
-    <p className="text-muted">Outlook/Teams upisi dokazuju članstvo u predmetnoj grupi. Stariji časovi bez evidencije nisu izostanci.</p>
+    <p className="text-muted">Grupe su izvedene iz FON rasporeda: zvanični raspon prezimena ili, gde ga nema, podela po prezimenu unutar godine i smera. Prisustvo u terminu druge grupe istog predmeta priznaje se umesto tvog termina te nedelje. Stariji časovi bez evidencije nisu izostanci.</p>
     {years.map((year) => <Card key={year} title={`Predmeti ${year}`}><div className="overflow-x-auto">
       <table><thead><tr><th>Predmet</th><th>Nedeljni fond P/V</th><th>Prisustva P</th><th>Prisustva V</th><th>Odsustva</th></tr></thead>
         <tbody>{history.data?.filter((item) => item.academic_year === year).map((item) => <tr key={item.name}>
