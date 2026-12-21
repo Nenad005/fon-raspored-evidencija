@@ -15,13 +15,13 @@ export function formatClass(entry: Entry): ClassRow {
 }
 
 export function attendanceStatus(session: { cancelled: number; end_at: bigint },
-  entry: { status: string | null; tracked: number; guest?: number; linked_class_id?: number | null }) {
+  entry: { status: string | null; guest?: number; linked_class_id?: number | null }) {
   if (session.cancelled) return "cancelled";
   // The student's own class, attended in another group's slot of the same week.
   if (!entry.guest && entry.linked_class_id) return "elsewhere";
   if (entry.status) return entry.status;
   if (session.end_at > BigInt(Date.now())) return "scheduled";
-  return entry.tracked ? "absent" : "unrecorded";
+  return "absent";
 }
 
 export async function studentSchedule(id: number, from: string, to: string) {
@@ -48,8 +48,8 @@ export async function classSchedule(from: string, to: string, group: string, sub
 }
 
 export async function attachClassMembers(tx: Transaction, filter: Prisma.Sql, now: number) {
-  await tx.$executeRaw`INSERT OR IGNORE INTO attendance (class_id, student_id, tracked, group_code)
-    SELECT class_id, student_id, start_at >= ${now}, group_code FROM class_members WHERE ${filter}`;
+  await tx.$executeRaw`INSERT OR IGNORE INTO attendance (class_id, student_id, group_code)
+    SELECT class_id, student_id, group_code FROM class_members WHERE ${filter}`;
 }
 
 export async function canModerate(tx: Transaction, userId: number, subjectId: number, year: string) {

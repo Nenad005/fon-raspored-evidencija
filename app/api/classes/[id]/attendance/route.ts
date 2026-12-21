@@ -15,7 +15,7 @@ function week(date: string) {
 }
 
 // A student enrolled in the subject may attend another group's class. The visit is recorded as a
-// guest row and replaces the student's own still-unrecorded class of the same type in that week.
+// guest row and replaces the student's own still-empty class of the same type in that week.
 async function checkInElsewhere(tx: Transaction, session: { id: number; subject_id: number; academic_year: string; kind: string; date: string }, studentId: number, staffId: number | null) {
   const enrolled = await tx.enrollment.findFirst({ where: {
     student_id: studentId, subject_id: session.subject_id, academic_year: session.academic_year, student: { role: "student" },
@@ -33,14 +33,14 @@ async function checkInElsewhere(tx: Transaction, session: { id: number; subject_
     orderBy: { session: { start_at: "asc" } },
   });
   await tx.attendance.create({ data: {
-    class_id: session.id, student_id: studentId, tracked: 1, status: "present", guest: 1,
+    class_id: session.id, student_id: studentId, status: "present", guest: 1,
     group_code: own?.group_code ?? null, linked_class_id: home?.class_id ?? null,
   } });
   if (home) {
     await tx.attendance.update({ where: attendanceKey(home.class_id, studentId), data: { status: "present", linked_class_id: session.id } });
   }
   if (staffId) await tx.attendanceChange.create({ data: {
-    class_id: session.id, student_id: studentId, previous: "unrecorded", status: "present",
+    class_id: session.id, student_id: studentId, previous: "scheduled", status: "present",
     reason: "Ručno evidentirano tokom časa; nije njegov termin.", changed_by: staffId, changed_at: BigInt(Date.now()),
   } });
   return { status: "present", guest: true };
@@ -113,7 +113,7 @@ export const PATCH = api(async (request, context: IdContext) => {
   const id = await routeId(context);
   const change = z.object({
     studentId: z.number().int().positive(), status: z.enum(["present", "absent"]),
-    previous: z.enum(["present", "absent", "unrecorded"]),
+    previous: z.enum(["present", "absent"]),
     reason: z.string().trim().min(1).max(300),
   });
   const { changes } = await body(request, z.object({

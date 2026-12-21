@@ -240,7 +240,7 @@ QR kod se generiše lokalno na serveru, bez spoljnih QR servisa. Link sadrži
 nasumičan token vezan za konkretan čas. Novi kod poništava prethodni, a prijava
 je moguća samo dok neotkazani čas traje, za studenta upisanog na predmet.
 Student iz druge grupe upisuje se na spisak tog časa uz oznaku „Nije njegov
-termin“. Njegov još neevidentiran čas istog predmeta i tipa nastave u toj nedelji
+termin“. Njegov čas istog predmeta i tipa nastave u toj nedelji, ako još nema status,
 dobija status „Prisustvovao u drugom terminu“ i računa se kao prisustvo; dolazak
 se u statistici broji jednom. Takvi redovi se ne menjaju grupnom ispravkom.
 Uklanjanjem dodele moderatoru prestaje da važi i njegov QR kod. Otvaranje linka
@@ -257,10 +257,10 @@ prisustva u učionici.
 
 Javni FON nedeljni raspored se nalazi u `fixtures/fon.json`, zajedno sa
 rasponima grupa i javnim akademskim kalendarom. Seed iz njega stvara datirane
-časove za zimu 2026/27. Časovi koji su već započeli pre dodele vode se kao
-„Nije evidentirano“ dok se status ne upiše; nove dodele se prate i posle
-završetka časa bez potvrde računaju se kao odsustvo. Google integracija je
-jednokratni uvoz ili dodavanje pojedinačnog događaja, bez sinhronizacije.
+časove za zimu 2026/27. Svaki održan čas bez potvrde računa se kao odsustvo,
+i kad je dodela nastala posle časa; posebnog statusa „Nije evidentirano“ nema.
+Google integracija je jednokratni uvoz ili dodavanje pojedinačnog događaja,
+bez sinhronizacije.
 
 ## Gde je koji deo
 

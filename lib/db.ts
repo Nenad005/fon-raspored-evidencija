@@ -36,7 +36,7 @@ export const run = (sql: string, ...values: SQLInputValue[]) =>
   db.prepare(sql).run(...values);
 
 export function assignStudent(studentId: number, now: number, futureOnly = false) {
-  run(`INSERT OR IGNORE INTO attendance (class_id, student_id, tracked, group_code)
-    SELECT class_id, student_id, start_at >= ?, group_code FROM class_members
-    WHERE student_id = ? AND (? = 0 OR start_at > ?)`, now, studentId, Number(futureOnly), now);
+  run(`INSERT OR IGNORE INTO attendance (class_id, student_id, group_code)
+    SELECT class_id, student_id, group_code FROM class_members
+    WHERE student_id = ? AND (? = 0 OR start_at > ?)`, studentId, Number(futureOnly), now);
 }

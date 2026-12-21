@@ -232,7 +232,6 @@ model ClassGroup {
 model Attendance {
   class_id   Int
   student_id Int
-  tracked    Int
   status     String?
   group_code String?
   guest           Int     @default(0)

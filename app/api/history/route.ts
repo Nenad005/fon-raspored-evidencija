@@ -7,17 +7,15 @@ export const GET = api(async (request) => {
   const rows = await prisma.$queryRaw<{
     academic_year: string; source: string; name: string; lecture_hours: number; exercise_hours: number;
     minimum_percent_p: number | null; minimum_percent_v: number | null;
-    present_p: number; present_v: number; planned_p: number; planned_v: number; absences: number; unrecorded: number; scheduled: number;
+    present_p: number; present_v: number; planned_p: number; planned_v: number; absences: number; scheduled: number;
   }[]>`SELECT e.academic_year, e.source, s.name,
     s.lecture_hours, s.exercise_hours, r.minimum_percent_p, r.minimum_percent_v,
     SUM(CASE WHEN c.cancelled = 0 AND c.kind = 'P' AND a.status = 'present' THEN 1 ELSE 0 END) AS present_p,
     SUM(CASE WHEN c.cancelled = 0 AND c.kind = 'V' AND a.status = 'present' THEN 1 ELSE 0 END) AS present_v,
     SUM(CASE WHEN c.cancelled = 0 AND c.kind = 'P' THEN 1 ELSE 0 END) AS planned_p,
     SUM(CASE WHEN c.cancelled = 0 AND c.kind = 'V' THEN 1 ELSE 0 END) AS planned_v,
-    SUM(CASE WHEN c.cancelled = 0 AND c.end_at <= ${Date.now()} AND (a.status = 'absent'
-      OR (a.status IS NULL AND a.tracked = 1)) THEN 1 ELSE 0 END) AS absences,
-    SUM(CASE WHEN c.cancelled = 0 AND c.end_at <= ${Date.now()} AND a.status IS NULL AND a.tracked = 0
-      THEN 1 ELSE 0 END) AS unrecorded,
+    SUM(CASE WHEN c.cancelled = 0 AND c.end_at <= ${Date.now()} AND (a.status IS NULL OR a.status = 'absent')
+      THEN 1 ELSE 0 END) AS absences,
     COUNT(c.id) AS scheduled
     FROM enrollments e JOIN subjects s ON s.id = e.subject_id
     LEFT JOIN subject_rules r ON r.subject_id = s.id AND r.academic_year = e.academic_year

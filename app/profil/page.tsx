@@ -10,7 +10,7 @@ type HistoryRow = {
   minimum_percent_p: number | null; minimum_percent_v: number | null;
   lectures: { planned: number; required: number; percentage: number | null; meetsMinimum: boolean | null };
   exercises: HistoryRow["lectures"];
-  present_p: number; present_v: number; absences: number; unrecorded: number;
+  present_p: number; present_v: number; absences: number;
 };
 
 export default function Page() {
@@ -46,7 +46,7 @@ export default function Page() {
         <Button disabled={busy}>Sačuvaj</Button>
       </form>
     </Card>}
-    <p className="text-muted">Grupe su izvedene iz FON rasporeda: zvanični raspon prezimena ili, gde ga nema, podela po prezimenu unutar godine i smera. Prisustvo u terminu druge grupe istog predmeta priznaje se umesto tvog termina te nedelje. Stariji časovi bez evidencije nisu izostanci.</p>
+    <p className="text-muted">Grupe su izvedene iz FON rasporeda: zvanični raspon prezimena ili, gde ga nema, podela po prezimenu unutar godine i smera. Prisustvo u terminu druge grupe istog predmeta priznaje se umesto tvog termina te nedelje. Održan čas bez upisanog prisustva računa se kao odsustvo.</p>
     {years.map((year) => <Card key={year} title={`Predmeti ${year}`}><div className="overflow-x-auto">
       <table><thead><tr><th>Predmet</th><th>Nedeljni fond P/V</th><th>Prisustva P</th><th>Prisustva V</th><th>Odsustva</th></tr></thead>
         <tbody>{history.data?.filter((item) => item.academic_year === year).map((item) => <tr key={item.name}>
@@ -56,8 +56,7 @@ export default function Page() {
              <small>{item.minimum_percent_p ? `Minimum ${item.minimum_percent_p}% · potrebno ${item.lectures.required}` : "Prisustvo nije obavezno"}</small></td>
            <td>{item.present_v}/{item.exercises.planned} ({item.exercises.percentage ?? "—"}%)<br />
              <small>{item.minimum_percent_v ? `Minimum ${item.minimum_percent_v}% · potrebno ${item.exercises.required}` : "Prisustvo nije obavezno"}</small></td>
-          <td>{item.scheduled ? item.absences : "—"}{item.unrecorded > 0 && <><br />
-            <small>Nije evidentirano: {item.unrecorded}</small></>}</td>
+          <td>{item.scheduled ? item.absences : "—"}</td>
         </tr>)}</tbody>
       </table>
     </div></Card>)}

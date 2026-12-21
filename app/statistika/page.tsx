@@ -6,7 +6,7 @@ import { DateFilters } from "../../components/classes";
 import type { Options } from "../../components/staff";
 import { Card, Feedback, Field, Select, useData } from "../../components/shared";
 
-type Entry = { name: string; academic_year: string; kind: string; classes: number; present: number; absent: number; unrecorded: number;
+type Entry = { name: string; academic_year: string; kind: string; classes: number; present: number; absent: number;
   planned: number; minimum_percent: number | null; required: number; meeting_minimum: number;
   students: { id: number; first_name: string; last_name: string; planned: number; present: number; required: number; percentage: number | null; meetsMinimum: boolean | null }[] };
 
@@ -37,12 +37,12 @@ export default function Page() {
       </Select>
     </div>
     <Feedback error={stats.error || options.error} />
-    <small>Održano i evidentirani statusi odnose se na izabrani period. Minimum i procenat planiranih računaju se za celu školsku godinu, po studentu i tipu nastave. Pravila se osvežavaju svakih 5 sekundi.</small>
+    <small>Održano, prisustva i odsustva odnose se na izabrani period. Minimum i procenat planiranih računaju se za celu školsku godinu, po studentu i tipu nastave. Pravila se osvežavaju svakih 5 sekundi.</small>
     {stats.data && <Card><div className="overflow-x-auto"><table>
-      <thead><tr><th>Predmet / godina</th><th>Tip</th><th>Održano</th><th>Prisustva</th><th>Odsustva</th><th>Nije evidentirano</th><th>% evidentiranih</th><th>Minimum</th><th>Ispunjava</th></tr></thead>
+      <thead><tr><th>Predmet / godina</th><th>Tip</th><th>Održano</th><th>Prisustva</th><th>Odsustva</th><th>% prisustva</th><th>Minimum</th><th>Ispunjava</th></tr></thead>
       <tbody>{stats.data.map((item) => <tr key={`${item.name}-${item.academic_year}-${item.kind}`}>
         <td>{item.name}<br /><small>{item.academic_year}</small></td><td>{item.kind}</td><td>{item.classes}</td><td>{item.present}</td><td>{item.absent}</td>
-        <td>{item.unrecorded}</td><td>{item.present + item.absent ? `${Math.round(100 * item.present / (item.present + item.absent))}%` : "—"}</td>
+        <td>{item.present + item.absent ? `${Math.round(100 * item.present / (item.present + item.absent))}%` : "—"}</td>
         <td>{item.minimum_percent ? `${item.minimum_percent}% planiranih` : "Nije obavezno"}</td>
         <td>{item.meeting_minimum} / {item.students.length}<details><summary>Po studentu</summary>
           {item.students.map((student) => <p key={student.id} className="text-sm">{student.first_name} {student.last_name}: {student.present}/{student.planned}

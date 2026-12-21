@@ -86,8 +86,7 @@ procenat, minimum i potreban broj prisustava.
 
 Primer: 13 planiranih vežbi i minimum 70% zahtevaju **10 prisustava**.
 Prazan minimum ili 0 znači da prisustvo nije obavezno.
-Neevidentirani stariji časovi ostaju posebno označeni, ne postaju retroaktivno
-evidentirana odsustva.
+Održan čas bez upisanog prisustva računa se kao odsustvo.
 
 Student ne menja grupe, raspored, dodele nastavnika, pravila ili evidenciju.
 
@@ -221,10 +220,10 @@ Administrator ima statistiku svih predmeta. Nastavnici imaju isti ekran,
 ali server ograničava podatke na njihove dodele i godine.
 
 Filteri su period, grupa, predmet i opciono školska godina.
-Održano, prisustva, odsustva i neevidentirane stavke odnose se na period.
+Održano, prisustva i odsustva odnose se na period.
 Minimum i broj potrebnih prisustava računaju se za celu školsku godinu.
 Uz zbirne podatke postoji pregled ispunjenosti minimuma po studentu.
-Procenat među evidentiranim statusima prikazuje se odvojeno od
+Procenat prisustva u periodu prikazuje se odvojeno od
 studentskog procenta u odnosu na planirane termine.
 
 ### `/kalendar`

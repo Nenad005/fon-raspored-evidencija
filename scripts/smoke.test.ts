@@ -45,11 +45,11 @@ test("migracija čuva istoriju, godišnje dodele i uklanja samo buduće kratke t
       (1, 2, 1, 'present'), (2, 2, 1, NULL), (3, 2, 1, 'present');
       INSERT INTO attendance_changes (class_id, student_id, previous, status, reason, changed_by, changed_at)
       VALUES (1, 2, 'absent', 'present', 'Istorija', 1, 1);`);
-    const history = db.prepare("SELECT class_id, student_id, tracked, status, group_code FROM attendance WHERE class_id = 1").get();
+    const history = db.prepare("SELECT class_id, student_id, status, group_code FROM attendance WHERE class_id = 1").get();
     for (const name of readdirSync("db").filter((name) => name.endsWith(".sql") && name >= "007").sort()) {
       db.exec(readFileSync(`db/${name}`, "utf8"));
     }
-    assert.deepEqual(db.prepare("SELECT class_id, student_id, tracked, status, group_code FROM attendance WHERE class_id = 1").get(), history);
+    assert.deepEqual(db.prepare("SELECT class_id, student_id, status, group_code FROM attendance WHERE class_id = 1").get(), history);
     assert.equal(db.prepare("SELECT reason FROM attendance_changes WHERE class_id = 1").get()?.reason, "Istorija");
     assert.equal(db.prepare("SELECT id FROM classes WHERE id = 2").get(), undefined);
     assert.equal(db.prepare("SELECT id FROM classes WHERE id = 3").get()?.id, 3);
@@ -200,7 +200,7 @@ test("aktivacija, uloge, QR prijava, aktivni časovi i grupna ispravka evidencij
      assert.equal(detail.value.item.id, classId);
      assert.equal((await api(`/classes/${classId}`, { cookie: student })).status, 403);
      assert.equal((await api(url, { method: "PATCH", cookie: moderator, data: {
-       changes: [{ studentId, previous: "unrecorded", status: "present", reason: "Test" }],
+       changes: [{ studentId, previous: "absent", status: "present", reason: "Test" }],
      } })).status, 409);
      database.prepare("UPDATE classes SET start_at = ?, end_at = ? WHERE id = ?")
        .run(Date.now() - 60_000, Date.now() + 60_000, classId);
@@ -248,7 +248,7 @@ test("aktivacija, uloge, QR prijava, aktivni časovi i grupna ispravka evidencij
        (username, first_name, last_name, role, credential, activated)
        SELECT 'outsider', 'Druga', 'Grupa', role, credential, activated FROM users WHERE id = ? RETURNING id`)
        .get(studentId)?.id);
-     database.prepare("INSERT INTO attendance (class_id, student_id, tracked, group_code) VALUES (?, ?, 1, 'C4')").run(classId, secondId);
+     database.prepare("INSERT INTO attendance (class_id, student_id, group_code) VALUES (?, ?, 'C4')").run(classId, secondId);
      assert.equal((await api(url, { method: "POST", cookie: moderator, data: { studentId: outsiderId } })).status, 404);
      assert.equal((await api(url, { method: "POST", cookie: moderator, data: { studentId: secondId } })).status, 200);
      const outsider = await api("/auth/login", { method: "POST", data: { username: "outsider", password: "student-test-password" } });
@@ -261,7 +261,7 @@ test("aktivacija, uloge, QR prijava, aktivni časovi i grupna ispravka evidencij
      database.prepare("INSERT INTO enrollments VALUES (?, ?, ?, 'Test')").run(visitorId, subjectId, futureYear);
      const homeId = Number(database.prepare(`INSERT INTO classes (subject_id, academic_year, kind, date, start_at, end_at, room)
        VALUES (?, ?, 'V', ?, ?, ?, 'Demo gost') RETURNING id`).get(subjectId, futureYear, date, Date.now() + 7_200_000, Date.now() + 10_800_000)?.id);
-     database.prepare("INSERT INTO attendance (class_id, student_id, tracked) VALUES (?, ?, 1)").run(homeId, visitorId);
+     database.prepare("INSERT INTO attendance (class_id, student_id) VALUES (?, ?)").run(homeId, visitorId);
      const visitor = await api("/auth/login", { method: "POST", data: { username: "visitor", password: "student-test-password" } });
      const visit = await api(url, { method: "POST", cookie: visitor.cookie, data: { token: currentToken } });
      assert.equal(visit.status, 200, JSON.stringify(visit.value));
@@ -482,7 +482,7 @@ test("aktivacija, uloge, QR prijava, aktivni časovi i grupna ispravka evidencij
      };
      const movedClass = newClass(subjectId, "C3", 4);
      const otherClass = newClass(other.id, "C2", 5);
-     database.prepare("INSERT INTO attendance (class_id, student_id, tracked, group_code) VALUES (?, ?, 1, 'C2')").run(otherClass, studentId);
+     database.prepare("INSERT INTO attendance (class_id, student_id, group_code) VALUES (?, ?, 'C2')").run(otherClass, studentId);
      const otherBefore = database.prepare("SELECT * FROM attendance WHERE class_id = ? AND student_id = ?").get(otherClass, studentId);
      const historicalBeforeMove = database.prepare("SELECT * FROM attendance WHERE class_id = ? ORDER BY student_id").all(classId);
      const move = await api(`/admin/students/${studentId}/group`, {

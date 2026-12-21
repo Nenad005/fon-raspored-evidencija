@@ -124,7 +124,6 @@ export function ModerationClass({ id }: { id: string }) {
               {mode === "past" && !student.linked && <td className="min-w-64 p-2"><div className="grid gap-2">
                 <Select label={`Status · ${student.username}`} disabled={busy || review} value={drafts[student.id]?.status ?? student.status}
                   onChange={(event) => edit(student, "status", event.target.value)}>
-                  {student.status === "unrecorded" && <option value="unrecorded">Nije evidentirano</option>}
                   <option value="present">Prisutan</option><option value="absent">Odsutan</option>
                 </Select>
                 <Field label={`Komentar · ${student.username}`} disabled={busy || review} maxLength={300}

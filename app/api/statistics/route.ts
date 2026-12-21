@@ -36,7 +36,7 @@ export const GET = api(async (request) => {
     type Student = { id: number; username: string; first_name: string; last_name: string; planned: number; present: number };
     const rows = new Map<string, {
       name: string; subject_id: number; academic_year: string; kind: string;
-      classes: number; present: number; absent: number; unrecorded: number;
+      classes: number; present: number; absent: number;
       minimum_percent: number | null; students: Map<number, Student>; selected: boolean;
     }>();
     const now = BigInt(Date.now());
@@ -47,7 +47,7 @@ export const GET = api(async (request) => {
       let row = rows.get(key);
       if (!row) {
         row = { name: session.subject.name, subject_id: session.subject_id, academic_year: session.academic_year, kind: session.kind,
-          classes: 0, present: 0, absent: 0, unrecorded: 0, students: new Map(), selected: false,
+          classes: 0, present: 0, absent: 0, students: new Map(), selected: false,
           minimum_percent: (session.kind === "P" ? rule?.minimum_percent_p : rule?.minimum_percent_v) ?? null };
         rows.set(key, row);
       }
@@ -66,8 +66,7 @@ export const GET = api(async (request) => {
         if (attendance.status === "present") student.present += 1;
         if (!inPeriod || session.end_at > now) continue;
         if (attendance.status === "present") row.present += 1;
-        else if (attendance.status === "absent" || attendance.tracked) row.absent += 1;
-        else row.unrecorded += 1;
+        else row.absent += 1;
       }
     }
     return [...rows.values()].filter((row) => row.selected).map(({ students, selected, ...row }) => {

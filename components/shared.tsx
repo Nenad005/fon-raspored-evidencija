@@ -69,7 +69,7 @@ export function Feedback({ error, message }: { error?: string; message?: string 
 
 export const statuses: Record<string, string> = {
   scheduled: "Zakazano", present: "Prisutan", absent: "Odsutan",
-  cancelled: "Otkazano", unrecorded: "Nije evidentirano", waiting: "Čeka prijavu",
+  cancelled: "Otkazano", waiting: "Čeka prijavu",
   elsewhere: "Prisustvovao u drugom terminu",
 };
 
