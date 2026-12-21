@@ -16,7 +16,6 @@
     "db:seed:test": "node scripts/seed.ts --test-passwords",
     "db:check-data": "node scripts/check-seed-data.ts",
     "db:reactivate": "node scripts/reactivate-user.ts",
-    "db:student": "node scripts/import-student.ts",
     "test:smoke": "node --test scripts/smoke.test.ts",
     "test:seed": "node --test scripts/seed.test.ts scripts/student-seed.test.ts"
   },

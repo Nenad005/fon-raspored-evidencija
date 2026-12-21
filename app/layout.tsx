@@ -1,8 +1,12 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { ThemeProvider } from "next-themes";
 import { Navigation } from "../components/navigation";
+import { homePath } from "../lib/auth-return";
+import type { Role } from "../lib/http";
+import { prisma } from "../lib/prisma";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -11,13 +15,18 @@ export const metadata: Metadata = {
   icons: { apple: "/fon-mark.png" },
 };
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  const token = (await cookies()).get("fon_session")?.value;
+  const session = token ? await prisma.authSession.findFirst({
+    where: { token, expires_at: { gt: BigInt(Date.now()) } }, select: { user: { select: { role: true } } },
+  }) : null;
+  const home = session ? homePath(session.user.role as Role) : "/prijava";
   return <html lang="sr-Latn" suppressHydrationWarning>
     <body>
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
         <header className="sticky top-0 z-10 border-b border-border bg-background/92 backdrop-blur-md">
           <div className="mx-auto flex min-h-[60px] max-w-3xl items-center justify-between gap-3 px-3.5 sm:min-h-[71px] sm:px-5">
-          <Link className="shrink-0" href="/" aria-label="FON Evidencija – početna">
+          <Link className="shrink-0" href={home} aria-label="FON Evidencija – početna">
             <Image className="h-auto w-[63px] sm:w-[74px] dark:brightness-0 dark:invert"
               src="/fon-logo.webp" alt="FON" width={76} height={48} priority />
           </Link>

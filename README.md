@@ -72,7 +72,7 @@ izborni predmet sa samo nekoliko grupa) dele se po prezimenu između grupa tog
 predmeta. Izvoz označava samo ISiT, pa se **prazan smer tretira kao MiO**.
 Upisi kojima godina nije jednoznačna ostaju bez grupe i navode se u izveštaju
 `var/seed-reports/studenti-grupe-*.csv`. Postojeća istorija i ručno promenjene
-grupe se ne menjaju.
+grupe se ne menjaju. Upisi iz prethodnih godina su istorija, ne potvrde prisustva.
 
 Na kraju test seed nasumično upisuje prisustvo ili odsustvo za svaki održan čas
 koji još nema status. Svaki student ima svoju sklonost dolasku, a u prve dve i
@@ -172,23 +172,6 @@ kuće ili kroz WireGuard, u Pi-hole-u dodaj lokalni zapis za domen na
 Posle `git pull`, ponovi `docker compose -f compose.prod.yaml up --build -d`.
 SQLite volumen ostaje isti. Novi server ima sopstvenu bazu; lokalni nalozi i
 evidencija stižu na njega samo ako preneseš SQLite rezervnu kopiju.
-
-## Lokalni uvoz stvarnog studentskog naloga
-
-Neobavezni `data/` sadrži privatne izvoze i ne ulazi u Git. Ako su dostupni
-`studenti.csv`, `predmeti.csv` i `upisani_predmeti.csv`, nakon seed-a pokreni:
-
-```sh
-npm run db:student -- BROJ_INDEKSA
-```
-
-Uvoz koristi istu dodelu grupa kao `db:seed`: zvanični FON raspon prezimena, a
-za modulske godine podelu po prezimenu unutar godine i smera. Zato se uvoze i
-ostali studenti iz CSV-a, ali kao neaktivirani nalozi bez poznatog koda
-(`npm run db:reactivate`). Izabrani student dobija jednokratni kod. Komanda sa
-`--nova-aktivacija` izdaje novi kod i odjavljuje prethodne sesije. Ponovni uvoz
-bez tog argumenta čuva postojeću prijavu i dodeljene grupe.
-Članstva iz prethodnih godina su istorija upisa, ne potvrde prisustva.
 
 ## Tok za odbranu
 

@@ -6,7 +6,7 @@ import { KeyRound, LogIn } from "lucide-react";
 import type { User } from "../lib/http";
 import { Button, Card, Feedback, Field, request } from "./shared";
 import { iconTile } from "./ui-styles";
-import { attendanceReturn } from "../lib/auth-return";
+import { attendanceReturn, homePath } from "../lib/auth-return";
 
 export function AuthForm({ activation = false, returnTo = "" }: { activation?: boolean; returnTo?: string }) {
   const [busy, setBusy] = useState(false);
@@ -25,7 +25,7 @@ export function AuthForm({ activation = false, returnTo = "" }: { activation?: b
       try {
         await request(`/api/auth/${activation ? "register" : "login"}`, "POST", form);
         const user = await request<User>("/api/me");
-        window.location.assign(next || { admin: "/admin", moderator: "/moderacija", student: "/raspored" }[user.role]);
+        window.location.assign(next || homePath(user.role));
       } catch (err) {
         setError((err as Error).message);
       } finally { setBusy(false); }
