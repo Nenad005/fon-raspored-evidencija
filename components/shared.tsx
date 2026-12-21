@@ -70,10 +70,15 @@ export function Feedback({ error, message }: { error?: string; message?: string 
 export const statuses: Record<string, string> = {
   scheduled: "Zakazano", present: "Prisutan", absent: "Odsutan",
   cancelled: "Otkazano", unrecorded: "Nije evidentirano", waiting: "Čeka prijavu",
+  elsewhere: "Prisustvovao u drugom terminu",
 };
 
+export function GuestBadge() {
+  return <span className="inline-block rounded-full border border-border px-2.5 py-1 text-xs whitespace-nowrap text-muted">Nije njegov termin</span>;
+}
+
 export function Status({ value }: { value: string }) {
-  const color = value === "present" ? "bg-success text-success-foreground"
+  const color = value === "present" || value === "elsewhere" ? "bg-success text-success-foreground"
     : value === "absent" || value === "cancelled" ? "bg-danger text-danger-foreground"
       : "bg-secondary text-muted";
   return <span className={`inline-block rounded-full px-2.5 py-1 text-xs whitespace-nowrap ${color}`}>{statuses[value] ?? value}</span>;

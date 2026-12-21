@@ -6,6 +6,7 @@ import { Button, Card, Feedback, request } from "./shared";
 
 export function AttendanceCheckIn({ id, token }: { id: string; token: string }) {
   const [state, setState] = useState({ busy: true, error: "", success: false, wrongRole: false });
+  const [guest, setGuest] = useState(false);
   const next = `/prisustvo/${id}/${token}`;
   const login = `/prijava?next=${encodeURIComponent(next)}`;
   const checkIn = useCallback(async () => {
@@ -22,6 +23,7 @@ export function AttendanceCheckIn({ id, token }: { id: string; token: string }) 
           wrongRole: value.error === "Nemaš dozvolu za ovu akciju." });
         return;
       }
+      setGuest(Boolean(value.guest));
       setState({ busy: false, error: "", success: true, wrongRole: false });
     } catch {
       setState({ busy: false, error: "Nema veze sa serverom. Pokušaj ponovo dok čas traje.", success: false, wrongRole: false });
@@ -30,7 +32,7 @@ export function AttendanceCheckIn({ id, token }: { id: string; token: string }) 
   useEffect(() => { void checkIn(); }, [checkIn]);
   return <div className="mx-auto max-w-lg"><Card title="Prijava prisustva">
     {state.busy && <p role="status">Evidentiranje prisustva…</p>}
-    <Feedback error={state.error} message={state.success ? "Prisustvo je uspešno evidentirano." : ""} />
+    <Feedback error={state.error} message={state.success ? `Prisustvo je uspešno evidentirano.${guest ? " Ovo nije tvoj termin, pa je upisano kao prisustvo u drugom terminu." : ""}` : ""} />
     {state.success && <Link href="/raspored" className="hover:underline">Otvori moj raspored →</Link>}
     {!state.busy && state.error && <div className="flex flex-wrap gap-2">
       <Button onClick={() => void checkIn()}>Pokušaj ponovo</Button>

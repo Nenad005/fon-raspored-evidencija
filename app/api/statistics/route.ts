@@ -55,6 +55,8 @@ export const GET = api(async (request) => {
       row.selected ||= inPeriod;
       if (inPeriod && session.end_at <= now) row.classes += 1;
       for (const attendance of session.attendance) {
+        // A linked guest visit is already counted on the student's own class.
+        if (attendance.guest && attendance.linked_class_id) continue;
         let student = row.students.get(attendance.student_id);
         if (!student) {
           student = { ...attendance.student, planned: 0, present: 0 };

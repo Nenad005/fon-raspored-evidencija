@@ -45,11 +45,11 @@ test("migracija čuva istoriju, godišnje dodele i uklanja samo buduće kratke t
       (1, 2, 1, 'present'), (2, 2, 1, NULL), (3, 2, 1, 'present');
       INSERT INTO attendance_changes (class_id, student_id, previous, status, reason, changed_by, changed_at)
       VALUES (1, 2, 'absent', 'present', 'Istorija', 1, 1);`);
-    const history = db.prepare("SELECT * FROM attendance WHERE class_id = 1").get();
+    const history = db.prepare("SELECT class_id, student_id, tracked, status, group_code FROM attendance WHERE class_id = 1").get();
     for (const name of readdirSync("db").filter((name) => name.endsWith(".sql") && name >= "007").sort()) {
       db.exec(readFileSync(`db/${name}`, "utf8"));
     }
-    assert.deepEqual(db.prepare("SELECT * FROM attendance WHERE class_id = 1").get(), history);
+    assert.deepEqual(db.prepare("SELECT class_id, student_id, tracked, status, group_code FROM attendance WHERE class_id = 1").get(), history);
     assert.equal(db.prepare("SELECT reason FROM attendance_changes WHERE class_id = 1").get()?.reason, "Istorija");
     assert.equal(db.prepare("SELECT id FROM classes WHERE id = 2").get(), undefined);
     assert.equal(db.prepare("SELECT id FROM classes WHERE id = 3").get()?.id, 3);
@@ -253,9 +253,30 @@ test("aktivacija, uloge, QR prijava, aktivni časovi i grupna ispravka evidencij
      assert.equal((await api(url, { method: "POST", cookie: moderator, data: { studentId: secondId } })).status, 200);
      const outsider = await api("/auth/login", { method: "POST", data: { username: "outsider", password: "student-test-password" } });
      assert.equal((await api(url, { method: "POST", cookie: outsider.cookie, data: { token: currentToken } })).status, 404);
+     // An enrolled student from another group may check in; their own class that week is credited instead.
+     const visitorId = Number(database.prepare(`INSERT INTO users
+       (username, first_name, last_name, role, credential, activated)
+       SELECT 'visitor', 'Gost', 'Student', role, credential, activated FROM users WHERE id = ? RETURNING id`)
+       .get(studentId)?.id);
+     database.prepare("INSERT INTO enrollments VALUES (?, ?, ?, 'Test')").run(visitorId, subjectId, futureYear);
+     const homeId = Number(database.prepare(`INSERT INTO classes (subject_id, academic_year, kind, date, start_at, end_at, room)
+       VALUES (?, ?, 'V', ?, ?, ?, 'Demo gost') RETURNING id`).get(subjectId, futureYear, date, Date.now() + 7_200_000, Date.now() + 10_800_000)?.id);
+     database.prepare("INSERT INTO attendance (class_id, student_id, tracked) VALUES (?, ?, 1)").run(homeId, visitorId);
+     const visitor = await api("/auth/login", { method: "POST", data: { username: "visitor", password: "student-test-password" } });
+     const visit = await api(url, { method: "POST", cookie: visitor.cookie, data: { token: currentToken } });
+     assert.equal(visit.status, 200, JSON.stringify(visit.value));
+     assert.equal(visit.value.guest, true);
+     assert.deepEqual({ ...database.prepare("SELECT status, guest, linked_class_id FROM attendance WHERE class_id = ? AND student_id = ?")
+       .get(classId, visitorId) }, { status: "present", guest: 1, linked_class_id: homeId });
+     const homeRoster = await api(`/classes/${homeId}/attendance`, { cookie: moderator });
+     assert.equal(homeRoster.value.find((item: { id: number }) => item.id === visitorId).status, "elsewhere");
+     const visitorSchedule = await api(`/schedule?from=${date}&to=${date}`, { cookie: visitor.cookie });
+     assert.deepEqual(visitorSchedule.value.classes.map((item: { id: number; status: string; guest: boolean }) => [item.id, item.status, item.guest])
+       .sort(), [[classId, "present", true], [homeId, "elsewhere", false]].sort());
      const roster = await api(url, { cookie: moderator });
-     assert.deepEqual(roster.value.map((item: { id: number }) => item.id).sort(), [studentId, secondId].sort());
-     assert(roster.value.every((item: { group_code: string }) => item.group_code === "C4"));
+     assert.deepEqual(roster.value.map((item: { id: number }) => item.id).sort(), [studentId, secondId, visitorId].sort());
+     assert(roster.value.every((item: { id: number; guest: boolean; group_code: string }) =>
+       item.guest ? item.id === visitorId : item.group_code === "C4"));
      const foreignClass = database.prepare("SELECT id FROM classes WHERE subject_id = ? LIMIT 1").get(other.id);
      assert(foreignClass);
      assert.equal((await api(`/classes/${foreignClass.id}`, { cookie: moderator })).status, 403);

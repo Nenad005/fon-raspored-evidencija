@@ -8,10 +8,10 @@ import { googleCalendar } from "../lib/calendar";
 import { localTime } from "../lib/dates";
 import type { ClassRow } from "../lib/schedule";
 import { fullName, type Person } from "./staff";
-import { Button, Card, Feedback, Field, Select, Status, request, useData, useNow } from "./shared";
+import { Button, Card, Feedback, Field, GuestBadge, Select, Status, request, useData, useNow } from "./shared";
 import { secondaryButton } from "./ui-styles";
 
-type Student = Person & { username: string; group_code: string | null; status: string; last_reason: string | null };
+type Student = Person & { username: string; group_code: string | null; status: string; last_reason: string | null; guest: boolean; linked: boolean };
 type Change = { studentId: number; previous: string; status: string; reason: string };
 type Qr = { url: string; image: string; expiresAt: number };
 
@@ -84,7 +84,7 @@ export function ModerationClass({ id }: { id: string }) {
       </Card>}
       {mode === "cancelled" && <p className="text-muted">Za otkazani čas nije moguće evidentirati prisustvo.</p>}
       {mode === "active" && <Card title="Prijava putem QR koda">
-        <p className="text-sm text-muted">Prikaži kod studentima u učionici. Prijava zahteva studentski nalog i pripadnost ovom času.</p>
+        <p className="text-sm text-muted">Prikaži kod studentima u učionici. Prijava zahteva studentski nalog i upis na predmet; student iz druge grupe biće označen sa „Nije njegov termin“.</p>
         <div className="flex flex-wrap gap-2">
           <Button disabled={busy} onClick={() => {
             if (qr) { setShowQr(!showQr); return; }
@@ -115,11 +115,13 @@ export function ModerationClass({ id }: { id: string }) {
               <td className="p-2"><strong>{fullName(student)}</strong><small className="block text-muted">{student.username}</small>
                 {student.last_reason && <small className="block max-w-60 text-muted">Poslednja izmena: {student.last_reason}</small>}</td>
               <td className="p-2">{student.group_code || "—"}</td>
-              <td className="p-2"><Status value={mode === "active" && student.status === "scheduled" ? "waiting" : student.status} /></td>
-              {mode === "active" && <td className="p-2"><Button disabled={busy || student.status === "present"} onClick={() => void act(async () => {
+              <td className="p-2"><div className="flex flex-wrap gap-1"><Status value={mode === "active" && student.status === "scheduled" ? "waiting" : student.status} />
+                {student.guest && <GuestBadge />}</div></td>
+              {mode === "active" && <td className="p-2"><Button disabled={busy || student.status === "present" || student.status === "elsewhere"} onClick={() => void act(async () => {
                 await request(`/api/classes/${id}/attendance`, "POST", { studentId: student.id });
-              })}>{student.status === "present" ? "Evidentiran" : "Prisutan"}</Button></td>}
-              {mode === "past" && <td className="min-w-64 p-2"><div className="grid gap-2">
+              })}>{student.status === "present" || student.status === "elsewhere" ? "Evidentiran" : "Prisutan"}</Button></td>}
+              {mode === "past" && student.linked && <td className="p-2 text-muted">Povezano sa drugim terminom</td>}
+              {mode === "past" && !student.linked && <td className="min-w-64 p-2"><div className="grid gap-2">
                 <Select label={`Status · ${student.username}`} disabled={busy || review} value={drafts[student.id]?.status ?? student.status}
                   onChange={(event) => edit(student, "status", event.target.value)}>
                   {student.status === "unrecorded" && <option value="unrecorded">Nije evidentirano</option>}

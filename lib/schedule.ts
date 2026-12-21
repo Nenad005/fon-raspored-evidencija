@@ -3,7 +3,7 @@ import { validDate } from "./dates.ts";
 export type ClassRow = {
   id: number; subject: string; subject_id: number; kind: "P" | "V"; date: string;
   start_at: number; end_at: number; room: string; cancelled: number; groups: string;
-  status?: string;
+  status?: string; guest?: boolean;
 };
 
 export function dateRange(from: string, to: string) {

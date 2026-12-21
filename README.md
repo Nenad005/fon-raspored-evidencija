@@ -238,7 +238,11 @@ Nisu uvedena nova pravila za otkazane i nadoknađene časove.
 
 QR kod se generiše lokalno na serveru, bez spoljnih QR servisa. Link sadrži
 nasumičan token vezan za konkretan čas. Novi kod poništava prethodni, a prijava
-je moguća samo dok neotkazani čas traje, za studenta dodeljenog tom času.
+je moguća samo dok neotkazani čas traje, za studenta upisanog na predmet.
+Student iz druge grupe upisuje se na spisak tog časa uz oznaku „Nije njegov
+termin“. Njegov još neevidentiran čas istog predmeta i tipa nastave u toj nedelji
+dobija status „Prisustvovao u drugom terminu“ i računa se kao prisustvo; dolazak
+se u statistici broji jednom. Takvi redovi se ne menjaju grupnom ispravkom.
 Uklanjanjem dodele moderatoru prestaje da važi i njegov QR kod. Otvaranje linka
 izvršava prijavu kroz autentifikovan POST zahtev; običan GET ne menja evidenciju.
 Povratna putanja čuva se kroz prijavu i aktivaciju naloga. Staro dugme za

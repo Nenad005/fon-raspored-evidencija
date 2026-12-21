@@ -73,8 +73,9 @@ Nema dugmeta za potvrdu prisustva bez QR linka.
 3. Otvara se prvobitni QR link i automatski šalje autentifikovan POST zahtev.
 4. Uspešan upis prikazuje potvrdu i link ka rasporedu.
 
-Prijava zahteva studentski nalog, važeći kod, dodelu konkretnom času i čas
-koji je u toku. Pogrešan nalog može se zameniti; neuspešan zahtev može se
+Prijava zahteva studentski nalog, važeći kod, upis na predmet i čas koji je u
+toku. Student iz druge grupe dobija oznaku „Nije njegov termin“, a njegov termin
+iste nedelje „Prisustvovao u drugom terminu“. Pogrešan nalog može se zameniti; neuspešan zahtev može se
 ponoviti. Ponovljena uspešna prijava ne stvara duplu evidenciju.
 
 ### Profil — `/profil`
@@ -256,8 +257,8 @@ postojeće ponašanje njihovog izostavljanja iz obračuna gde je već postojalo.
 - Novi kod poništava prethodni; sakrivanje slike ne poništava link.
 - Prijava je dozvoljena od početka časa do trenutka završetka, bez uključivanja kraja.
 - Ukidanje dodele kreatoru nastavniku čini njegov kod nevažećim.
-- Studentski nalog mora biti dodeljen konkretnom času.
+- Studentski nalog mora biti upisan na predmet časa; prijava van svog termina se označava.
 - GET ne menja evidenciju; otvorena stranica šalje autentifikovani POST.
 - Telefon mora moći pristupiti adresi aplikacije; računarov `localhost` nije dovoljan.
-- Link se može proslediti drugom dodeljenom studentu. QR zato nije dokaz
+- Link se može proslediti drugom upisanom studentu. QR zato nije dokaz
   fizičkog prisustva; nema provere lokacije, mreže ili automatskog rotiranja koda.

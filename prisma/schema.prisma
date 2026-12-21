@@ -235,6 +235,8 @@ model Attendance {
   tracked    Int
   status     String?
   group_code String?
+  guest           Int     @default(0)
+  linked_class_id Int?
   session    ClassSession       @relation(fields: [class_id], references: [id])
   student    User               @relation(fields: [student_id], references: [id])
   group      StudyGroup?        @relation(fields: [group_code], references: [code])

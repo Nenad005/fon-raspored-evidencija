@@ -22,7 +22,8 @@ export const GET = api(async (request) => {
     FROM enrollments e JOIN subjects s ON s.id = e.subject_id
     LEFT JOIN subject_rules r ON r.subject_id = s.id AND r.academic_year = e.academic_year
     LEFT JOIN classes c ON c.subject_id = s.id AND c.academic_year = e.academic_year
-      AND EXISTS (SELECT 1 FROM attendance WHERE class_id = c.id AND student_id = e.student_id)
+      AND EXISTS (SELECT 1 FROM attendance WHERE class_id = c.id AND student_id = e.student_id
+        AND NOT (guest = 1 AND linked_class_id IS NOT NULL))
     LEFT JOIN attendance a ON a.class_id = c.id AND a.student_id = e.student_id
     WHERE e.student_id = ${user.id} GROUP BY e.academic_year, s.id ORDER BY e.academic_year DESC, s.name`;
   return rows.map((row) => ({

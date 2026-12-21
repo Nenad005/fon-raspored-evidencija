@@ -3,7 +3,7 @@
 import { CalendarOff, ChevronLeft, ChevronRight, Clock3, MapPin, Notebook, Projector, Users } from "lucide-react";
 import { dates, localDate, localTime } from "../lib/dates";
 import type { ClassRow } from "../lib/schedule";
-import { Button, Field, Status } from "./shared";
+import { Button, Field, GuestBadge, Status } from "./shared";
 import { iconButton, iconTile } from "./ui-styles";
 
 const chip = "inline-flex max-w-full items-center gap-1.5 rounded-full bg-secondary px-2 py-1 text-xs wrap-anywhere [&>svg]:size-[13px] [&>svg]:shrink-0";
@@ -50,6 +50,7 @@ export function ClassList({ schedule, actions, daily = false }: {
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
         {!!(item.status || item.cancelled) && <Status value={item.status ?? "cancelled"} />}
+        {item.guest && <GuestBadge />}
         {actions?.(item)}
         </div>
       </li>)}</ul>
