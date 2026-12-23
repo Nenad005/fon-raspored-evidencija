@@ -207,7 +207,7 @@ test(
     await new Promise<void>((resolve) => portProbe.close(() => resolve()));
     const base = `http://127.0.0.1:${port}`;
     const browserOrigin = process.env.APP_PUBLIC_ORIGIN || base;
-    const seed = execFileSync(process.execPath, ["scripts/seed.ts"], {
+    execFileSync(process.execPath, ["scripts/seed.ts"], {
       env,
       encoding: "utf8",
     });
@@ -269,8 +269,13 @@ test(
       }
 
       async function activate(username: string) {
+        const activation = execFileSync(
+          process.execPath,
+          ["scripts/reactivate-user.ts", username],
+          { env, encoding: "utf8" },
+        );
         const password = new RegExp(`^${username}: (\\S+)$`, "m").exec(
-          seed,
+          activation,
         )?.[1];
         assert(password);
         const result = await api("/auth/register", {

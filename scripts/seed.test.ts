@@ -70,8 +70,51 @@ TEST-UNKNOWN,TEST-COURSE,2026/27,predlog za potvrdu
       });
     let db: DatabaseSync | undefined;
     try {
-      const output = run("scripts/seed.ts", "--test-passwords");
-      assert.match(output, /novokreirani: 3/);
+      const classesOutput = execFileSync("npm", ["run", "db:classes"], {
+        env,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      assert.match(classesOutput, /novokreirani: 3/);
+      db = new DatabaseSync(env.APP_DB);
+      assert.equal(db.prepare("SELECT count(*) AS n FROM users").get()?.n, 6);
+      assert.equal(
+        db.prepare("SELECT 1 FROM users WHERE username = '2024/0001'").get(),
+        undefined,
+      );
+      for (const user of db
+        .prepare(
+          "SELECT role, credential, activated FROM users WHERE role <> 'student'",
+        )
+        .all()) {
+        assert.equal(user.activated, 1);
+        assert(
+          compareSync(
+            user.role === "admin" ? "admin" : "moderator",
+            String(user.credential),
+          ),
+        );
+      }
+      assert.equal(
+        db.prepare("SELECT count(*) AS n FROM moderators").get()?.n,
+        4,
+      );
+      assert.equal(
+        db
+          .prepare(
+            "SELECT count(*) AS n FROM attendance WHERE status IS NOT NULL",
+          )
+          .get()?.n,
+        0,
+      );
+      db.close();
+      db = undefined;
+      const output = execFileSync("npm", ["run", "db:seed"], {
+        env,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      assert.match(output, /novokreirani: 0/);
       db = new DatabaseSync(env.APP_DB);
       assert.equal(db.prepare("SELECT count(*) AS n FROM users").get()?.n, 7);
       assert.equal(

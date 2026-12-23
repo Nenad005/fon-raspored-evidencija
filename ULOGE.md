@@ -42,7 +42,7 @@ pravila koriste iste nove provere, pa ne predstavljaju zaobilazni put.
   odjaviti se i otvoriti `/profil` radi izmene sopstvenog kontakt e-maila.
 - Link „Profil“ u navigaciji prikazuje se studentu. Istorija prisustva je studentska.
 
-**Izuzetak za izdvojeno test okruženje:** `npm run db:seed:test` aktivira sve
+**Izuzetak za izdvojeno test okruženje:** `npm run db:seed` aktivira sve
 postojeće naloge sa zajedničkim lozinkama po ulozi (`admin`, `moderator`,
 `student`) i uvozi nastavničke naloge i predložena predmetna ovlašćenja iz
 lokalnog CSV-a. Neodređen predlog tretira kao asistenta. Dodela je ograničena

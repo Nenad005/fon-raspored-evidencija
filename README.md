@@ -11,11 +11,20 @@ npm run db:seed
 npm run dev
 ```
 
-Otvori `http://localhost:3000`. Komanda za seed prvi put ispisuje jednokratne  .
-kodove za naloge `admin`, `moderator` i `student`. Na stranici **Prvi pristup**
-korisnik upisuje kod i bira lozinku; posle toga se prijavljuje lozinkom.
-Baza je u `var/evidencija.sqlite`. Ponovljeni seed ne menja lozinke, dodele,
-izmenjene časove ili evidentirana prisustva. Za drugi lokalni primerak može
+Otvori `http://localhost:3000`. `db:seed` popunjava kompletnu demo bazu:
+raspored, zaposlene sa predmetnim dodelama, studente sa upisima i grupama,
+i simulaciju prisustva. Aktivira sve naloge i postavlja lozinke po ulozi:
+`admin`, `moderator`, `student`. Koristiti samo za demonstraciju i testiranje.
+
+`npm run db:classes` uvozi raspored i zaposlene sa predmetnim dodelama, bez
+uvoza CSV studenata i simulacije prisustva. Novi administratorski nalog dobija
+`admin / admin`, a zaposleni lozinku `moderator`. Demo student dobija aktivacioni
+kod. Postojeće lozinke, sesije i evidentirana prisustva se ne menjaju;
+predmetne dodele iz CSV-a se usklađuju. Ni jedna komanda ne resetuje bazu.
+Zbog jednostavnih lozinki ni `db:classes` nije namenjen javnom serveru bez
+naknadnog postavljanja ličnih lozinki.
+
+Baza je u `var/evidencija.sqlite`. Za drugi lokalni primerak može
 se postaviti `APP_DB`, npr. `APP_DB=var/demo.sqlite` za seed i server.
 Za ponovnu aktivaciju samo jednog naloga koristi `npm run db:reactivate -- KORISNICKO_IME`.
 Stara globalna opcija `--nova-aktivacija` više nije podržana u seederu.
@@ -31,14 +40,14 @@ moguće odrediti, koristi se **asistent**. To je početna demo dodela po predmet
 ne globalna uloga profesora.
 
 ```sh
-APP_DB=var/test.sqlite npm run db:seed:test
+APP_DB=var/test.sqlite npm run db:seed
 APP_DB=var/test.sqlite npm run dev
 ```
 
 Za uvoz iz konkretnog pregledanog izveštaja umesto ponovnog izvođenja predloga:
 
 ```sh
-APP_DB=var/test.sqlite SEED_ASSIGNMENTS_REPORT=var/seed-reports/provera-5E4zgA/nastavnici-dodele-za-potvrdu.csv npm run db:seed:test
+APP_DB=var/test.sqlite SEED_ASSIGNMENTS_REPORT=var/seed-reports/provera-5E4zgA/nastavnici-dodele-za-potvrdu.csv npm run db:seed
 ```
 
 Čita kolonu `predlog_ovlascenja`: `profesor`, `asistent` ili prazno
@@ -55,9 +64,9 @@ Ovaj režim aktivira **sve postojeće naloge** i postavlja lozinke:
 | Studenti koji već postoje u bazi | Broj indeksa; demo: `student` | `student` |
 
 Lozinke se čuvaju kao bcrypt hash, ne kao običan tekst. Svako ponavljanje
-`db:seed:test` ponovo postavlja zajedničke lozinke i odjavljuje sve sesije.
+`db:seed` ponovo postavlja zajedničke lozinke i odjavljuje sve sesije.
 **Koristiti samo u izdvojenom test okruženju, nikako na javnom serveru.**
-Običan `db:seed` ne menja lozinke postojećih naloga.
+`db:classes` ne menja lozinke postojećih naloga.
 
 Isti režim uvozi sve studente iz `studenti.csv` sa upisima iz
 `upisani_predmeti.csv`. Za svaki predmet koji student trenutno sluša i za svaki
@@ -126,7 +135,8 @@ ili neku drugu vrednost. Posle izmene zavisnosti ili Prisma šeme, pokreni
 
 ```sh
 docker compose -f compose.prod.yaml up --build -d
-docker compose -f compose.prod.yaml exec app npm run db:seed
+docker compose -f compose.prod.yaml run --rm --no-deps \
+  -v "$PWD/data:/app/data:ro" app npm run db:seed
 ```
 
 Otvori `http://localhost:3001`. Port podešavaš sa `PROD_PORT`, a adresu
@@ -162,7 +172,8 @@ Taj `.env` ostaje na serveru i ne ulazi u Git ni Docker sliku.
 
 ```sh
 docker compose -f compose.prod.yaml up --build -d
-docker compose -f compose.prod.yaml exec app npm run db:seed  # samo za novu bazu
+docker compose -f compose.prod.yaml run --rm --no-deps \
+  -v "$PWD/data:/app/data:ro" app npm run db:classes  # samo za novu bazu
 ```
 
 U NPM-u usmeri taj domen na **`http://192.168.1.106:3001`**. Za pristup samo iz

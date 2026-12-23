@@ -21,13 +21,13 @@ import {
 const args = process.argv.slice(2);
 if (args.some((arg) => arg !== "--test-passwords")) {
   throw new Error(
-    "Dozvoljeno: npm run db:seed [-- --test-passwords]. Za aktivaciju jednog naloga: npm run db:reactivate -- KORISNICKO_IME",
+    "Dozvoljeno: npm run db:classes ili npm run db:seed. Za aktivaciju jednog naloga: npm run db:reactivate -- KORISNICKO_IME",
   );
 }
 const testMode = args.includes("--test-passwords");
 // Validate private input before inserting anything.
-const teachers = testMode ? readSeedTeachers() : [];
-const assignments = testMode ? readSeedAssignments(teachers) : [];
+const teachers = readSeedTeachers();
+const assignments = readSeedAssignments(teachers);
 const studentData = testMode ? readSeedStudents() : null;
 const winter = get<{
   year: string;
@@ -44,10 +44,13 @@ if (
 ) {
   throw new Error("SEED_ACADEMIC_YEAR mora biti školska godina, npr. 2026/27.");
 }
+const staffPasswords = {
+  admin: hashSync("admin", 12),
+  moderator: hashSync("moderator", 12),
+};
 const testPasswords = testMode
   ? {
-      admin: hashSync("admin", 12),
-      moderator: hashSync("moderator", 12),
+      ...staffPasswords,
       student: hashSync("student", 12),
     }
   : null;
@@ -210,7 +213,9 @@ for (const [username, first, last, role, group] of demoAccounts) {
     username,
   );
   if (existing) continue;
-  const activation = testMode ? null : newActivation();
+  const password =
+    role === "student" ? testPasswords?.student : staffPasswords[role];
+  const activation = password ? null : newActivation();
   transaction(() => {
     const result = run(
       `INSERT INTO users (username, first_name, last_name, role, department, credential, activated)
@@ -220,8 +225,8 @@ for (const [username, first, last, role, group] of demoAccounts) {
       last,
       role,
       role === "moderator" ? demoSubject.department : null,
-      testPasswords?.[role] ?? activation!.hash,
-      Number(testMode),
+      password ?? activation!.hash,
+      Number(Boolean(password)),
     );
     const id = Number(result.lastInsertRowid);
     if (role === "moderator")
@@ -252,7 +257,7 @@ for (const [username, first, last, role, group] of demoAccounts) {
   });
   if (activation) console.log(`${username}: ${activation.code}`);
 }
-if (testPasswords) {
+{
   const added = transaction(() => {
     const departments = new Set(
       all<{ code: string }>("SELECT code FROM departments").map(
@@ -283,7 +288,7 @@ if (testPasswords) {
         teacher.prezime,
         teacher.email,
         teacher.sifra_katedre || null,
-        testPasswords.moderator,
+        staffPasswords.moderator,
       );
       count += 1;
     }
@@ -309,21 +314,24 @@ if (testPasswords) {
         Number(assignment.profesor),
       );
     }
-    const studentSummary = seedStudents(
-      studentData!,
-      testPasswords.student,
-      groupYear,
-    );
-    const attendance = seedAttendance(groupYear);
-    for (const role of ["admin", "moderator", "student"] as const) {
-      run(
-        "UPDATE users SET credential = ?, activated = 1 WHERE role = ?",
-        testPasswords[role],
-        role,
+    if (testPasswords) {
+      const studentSummary = seedStudents(
+        studentData!,
+        testPasswords.student,
+        groupYear,
       );
+      const attendance = seedAttendance(groupYear);
+      for (const role of ["admin", "moderator", "student"] as const) {
+        run(
+          "UPDATE users SET credential = ?, activated = 1 WHERE role = ?",
+          testPasswords[role],
+          role,
+        );
+      }
+      run("DELETE FROM auth_sessions");
+      return { teachers: count, students: studentSummary, attendance };
     }
-    run("DELETE FROM auth_sessions");
-    return { teachers: count, students: studentSummary, attendance };
+    return { teachers: count, students: null, attendance: null };
   });
   console.log(
     `Nastavnički nalozi iz CSV-a: ${teachers.length}; novokreirani: ${added.teachers}. Korisničko ime je id_nastavnika.`,
@@ -334,21 +342,27 @@ if (testPasswords) {
   console.log(
     "Prazan predlog znači asistent. Uvozne dodele su usklađene po predmetu i godini; ostale dodele nisu menjane.",
   );
-  console.log(
-    `Studenti iz CSV-a: ${added.students.total}; novokreirani: ${added.students.created}; redovi upisa: ${added.students.enrollmentRows}.`,
-  );
-  console.log(
-    `Grupe za ${groupYear}: ${added.students.groups} dodela po predmetu i tipu nastave, samo iz FON rasporeda.`,
-  );
-  console.log(
-    `Upisi bez jednoznačne grupe: ${added.students.unresolved.length}. Izveštaj: ${writeStudentSeedReport(added.students.unresolved)}`,
-  );
-  console.log(
-    `Nasumično prisustvo za održane časove: ${added.attendance.present} prisutnih, ${added.attendance.absent} odsutnih. ${qualitySubject}: minimum ${qualityMinimum}% za P i V.`,
-  );
-  console.log(
-    "Test prijava: admin / admin; zaposleni / moderator; studenti / student. Svi nalozi su aktivirani.",
-  );
+  if (added.students && added.attendance) {
+    console.log(
+      `Studenti iz CSV-a: ${added.students.total}; novokreirani: ${added.students.created}; redovi upisa: ${added.students.enrollmentRows}.`,
+    );
+    console.log(
+      `Grupe za ${groupYear}: ${added.students.groups} dodela po predmetu i tipu nastave, samo iz FON rasporeda.`,
+    );
+    console.log(
+      `Upisi bez jednoznačne grupe: ${added.students.unresolved.length}. Izveštaj: ${writeStudentSeedReport(added.students.unresolved)}`,
+    );
+    console.log(
+      `Nasumično prisustvo za održane časove: ${added.attendance.present} prisutnih, ${added.attendance.absent} odsutnih. ${qualitySubject}: minimum ${qualityMinimum}% za P i V.`,
+    );
+    console.log(
+      "Test prijava: admin / admin; zaposleni / moderator; studenti / student. Svi nalozi su aktivirani.",
+    );
+  } else {
+    console.log(
+      "Novi nalozi: admin / admin; zaposleni / moderator. Postojeće lozinke i sesije nisu menjane. Studenti i simulacija: npm run db:seed.",
+    );
+  }
 }
 console.log(
   `Časovi: ${get<{ count: number }>("SELECT count(*) AS count FROM classes")!.count}`,
