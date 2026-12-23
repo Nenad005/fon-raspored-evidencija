@@ -17,6 +17,28 @@ import { test } from "node:test";
 import { academicYear, localDate, periodForDate } from "../lib/dates.ts";
 import { attendanceReturn } from "../lib/auth-return.ts";
 import { attendanceRequirement } from "../lib/attendance-rules.ts";
+import { attendanceWeeks, heatmapStatus, type HeatmapClass } from "../lib/attendance-heatmap.ts";
+
+test("nedelje prisustva prate kalendar, a budući časovi nisu odsustva", () => {
+  const weeks = attendanceWeeks("2026-09-28", "2026-12-25");
+  assert.equal(weeks.length, 13);
+  assert.equal(weeks[0], "2026-09-28");
+  assert.equal(weeks.at(-1), "2026-12-21");
+  assert.deepEqual(attendanceWeeks("2026-12-27", "2027-01-05"), [
+    "2026-12-21", "2026-12-28", "2027-01-04",
+  ]);
+  const item: HeatmapClass = {
+    id: 1, kind: "P", date: "2026-12-23",
+    start_at: 100, end_at: 200, status: null,
+    group: "C4", room: "Test", elsewhere: false,
+  };
+  assert.equal(heatmapStatus(item, 99), "future");
+  assert.equal(heatmapStatus(item, 100), "active");
+  assert.equal(heatmapStatus(item, 200), "absent");
+  assert.equal(heatmapStatus({ ...item, status: "present" }, 150), "present");
+  assert.equal(heatmapStatus({ ...item, status: "present", elsewhere: true }, 300), "present");
+  assert.equal(heatmapStatus({ ...item, status: "absent" }, 300), "absent");
+});
 
 test("period obuhvata poslednji dan semestra i zatim prelazi na sledeći", () => {
   const periods = [
@@ -1464,6 +1486,53 @@ test(
       assert.equal(studentRule.required, 3);
       assert.equal(studentRule.percentage, 25);
       assert.equal(studentRule.meetsMinimum, false);
+      const heatmapPath = `/statistics/student?subjectId=${subjectId}&academicYear=${encodeURIComponent(futureYear)}&studentId=${studentId}`;
+      const heatmap = await api(heatmapPath, { cookie: assistant });
+      assert.equal(heatmap.status, 200, JSON.stringify(heatmap.value));
+      assert.equal(
+        heatmap.value.classes.filter((item: { kind: string }) => item.kind === "V").length,
+        studentRule.planned,
+      );
+      assert(heatmap.value.weeks.length > 0);
+      assert(heatmap.value.classes.some(
+        (item: { id: number; status: string | null }) =>
+          item.id === classId && item.status === "present",
+      ));
+      assert.equal((await api(heatmapPath, { cookie: admin })).status, 200);
+      assert.equal((await api(heatmapPath)).status, 401);
+      assert.equal((await api(heatmapPath, { cookie: student })).status, 403);
+      assert.equal((await api(
+        heatmapPath.replace(`subjectId=${subjectId}`, `subjectId=${other.id}`),
+        { cookie: assistant },
+      )).status, 403);
+      assert.equal((await api(
+        heatmapPath.replace(encodeURIComponent(futureYear), "2035%2F36"),
+        { cookie: moderator },
+      )).status, 403);
+      assert.equal((await api(
+        heatmapPath.replace(`studentId=${studentId}`, "studentId=-1"),
+        { cookie: admin },
+      )).status, 400);
+      const noGroup = await api(`${heatmapPath}&group=NO-SUCH-GROUP`, {
+        cookie: assistant,
+      });
+      assert.equal(noGroup.status, 200);
+      assert.deepEqual(noGroup.value.classes, []);
+      const allHeatmapsPath = heatmapPath.replace(`&studentId=${studentId}`, "");
+      const allHeatmaps = await api(allHeatmapsPath, { cookie: assistant });
+      assert.equal(allHeatmaps.status, 200);
+      assert.deepEqual(
+        allHeatmaps.value.classes.filter(
+          (item: { student_id: number }) => item.student_id === studentId,
+        ),
+        heatmap.value.classes,
+      );
+      assert.equal((await api(allHeatmapsPath)).status, 401);
+      assert.equal((await api(allHeatmapsPath, { cookie: student })).status, 403);
+      assert.equal((await api(
+        allHeatmapsPath.replace(`subjectId=${subjectId}`, `subjectId=${other.id}`),
+        { cookie: assistant },
+      )).status, 403);
       assert.equal(
         (
           await api("/organization/rules", {

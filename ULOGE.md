@@ -223,6 +223,22 @@ Filteri su period, grupa, predmet i opciono školska godina.
 Održano, prisustva i odsustva odnose se na period.
 Minimum i broj potrebnih prisustava računaju se za celu školsku godinu.
 Uz zbirne podatke postoji pregled ispunjenosti minimuma po studentu.
+Klik na „Po studentu“ otvara veliki modal sa tabelom studenata predmeta.
+Tabela ima četiri kolone: student, indeks, kompaktni heatmap i status.
+Redovi nisu obojeni. Status je badge: zelen „Ispunjeno“ za oba minimuma,
+crvenkast „Nije ispunjeno“ za nijedan, žut „Delimično“ za jedan, a neutralan
+„Nema plana“ kada nedostaje plan za P ili V. Detalj o ispunjenosti P/V vidi se
+prelaskom preko statusa.
+Heatmap je odmah vidljiv u svakom redu: dva reda (P i V), sa kolonama po
+kalendarskim nedeljama semestra, a ne fiksno 13 kolona.
+Zeleno je prisustvo, crveno odsustvo; budući i tekući časovi imaju posebne
+oznake, a nedelja bez termina crticu. Više časova u istoj nedelji prikazuje se
+zasebno. Klik na polje daje datum, vreme, prostoriju, grupu i link ka evidenciji
+časa. Prikaz obuhvata ceo semestar i poštuje filter grupe; otkazani časovi i
+duplo brojanje dolaska u drugi termin se izostavljaju, kao u statistici.
+Podaci se učitavaju jednim zahtevom po otvaranju modala, uz serversku proveru
+dodele nastavnika za predmet i školsku godinu. Dostupni su pretraga po imenu
+ili indeksu i prikaz po 50 studenata na stranici.
 Procenat prisustva u periodu prikazuje se odvojeno od
 studentskog procenta u odnosu na planirane termine.
 
