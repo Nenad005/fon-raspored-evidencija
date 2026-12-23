@@ -318,6 +318,31 @@ test(
       }
 
       assert.equal((await api("/me")).status, 401);
+      const docs = await fetch(`${base}/api/docs`);
+      assert.equal(docs.status, 200);
+      assert.match(docs.headers.get("content-type") ?? "", /text\/html/);
+      assert.match(docs.headers.get("content-security-policy") ?? "", /connect-src 'self'/);
+      assert.match(await docs.text(), /\/api\/docs\/assets\/swagger-ui-bundle\.js/);
+      const spec = await api("/docs/openapi.json");
+      assert.equal(spec.status, 200);
+      assert.equal(spec.value.openapi, "3.1.0");
+      assert.equal(spec.value.servers[0].url, "/api");
+      assert(spec.value.paths["/statistics/student"].get);
+      assert.equal(spec.value.components.securitySchemes.cookieAuth.name, "fon_session");
+      for (const [asset, type] of [
+        ["swagger-ui.css", "text/css"],
+        ["swagger-ui-bundle.js", "text/javascript"],
+        ["initializer.js", "text/javascript"],
+      ]) {
+        const response = await fetch(`${base}/api/docs/assets/${asset}`);
+        assert.equal(response.status, 200, asset);
+        assert(response.headers.get("content-type")?.startsWith(type));
+        assert((await response.text()).length > 100);
+      }
+      for (const asset of ["missing.js", "constructor"]) {
+        const response = await fetch(`${base}/api/docs/assets/${asset}`);
+        assert.equal(response.status, 404);
+      }
       const anonymous = await api("/me?optional");
       assert.equal(anonymous.status, 200);
       assert.equal(anonymous.value, null);

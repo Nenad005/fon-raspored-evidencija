@@ -17,7 +17,8 @@
     "db:check-data": "node scripts/check-seed-data.ts",
     "db:reactivate": "node scripts/reactivate-user.ts",
     "test:smoke": "node --test scripts/smoke.test.ts",
-    "test:seed": "node --test scripts/seed.test.ts scripts/student-seed.test.ts"
+    "test:seed": "node --test scripts/seed.test.ts scripts/student-seed.test.ts",
+    "test:openapi": "node --test scripts/openapi.test.ts"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.10.1",
@@ -31,12 +32,14 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "swagger-ui-dist": "^5.36.0",
     "zod": "^4.6.7"
   },
   "overrides": {
     "effect": "^3.22.6"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "^13.1.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^24.19.5",

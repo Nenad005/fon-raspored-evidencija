@@ -266,6 +266,27 @@ i kad je dodela nastala posle časa; posebnog statusa „Nije evidentirano“ ne
 Google integracija je jednokratni uvoz ili dodavanje pojedinačnog događaja,
 bez sinhronizacije.
 
+## OpenAPI dokumentacija
+
+Next.js hostuje Swagger UI na **`/api/docs`**, a OpenAPI 3.1 JSON specifikaciju
+na **`/api/docs/openapi.json`**. Oba URL-a su javna; dokumentacija ne otvara
+pristup zaštićenim API operacijama.
+
+Specifikacija u `lib/openapi.ts` opisuje sve poslovne API rute, ulazna polja,
+odgovore, greške i prava po ulozi/predmetu/godini. CSS i JavaScript za Swagger
+se serviraju lokalno, bez CDN-a ili slanja specifikacije spoljnom validatoru.
+
+Za **Try it out** prvo se prijavi u aplikaciju na istom hostu; browser koristi
+postojeći HttpOnly `fon_session` kolačić. Moguća je i prijava preko
+`POST /auth/login`. Browser ne podržava ručno postavljanje Cookie zaglavlja
+preko Swaggerovog Authorize prozora.
+**Pozivi za izmene zaista menjaju bazu**, pa ih isprobavaj u izdvojenom test
+okruženju. POST/PATCH/DELETE zahtevaju JSON telo i odgovarajući Content-Type,
+uključujući `{}` za QR, odjavu i otkazivanje časa.
+
+`npm run test:openapi` proverava ispravnost specifikacije i pokrivenost
+implementiranih ruta. Posle promene API-ja ažuriraj i `lib/openapi.ts`.
+
 ## Gde je koji deo
 
 - `app/` – javne, studentske, administratorske i moderatorske stranice.
@@ -283,6 +304,7 @@ npm run db:generate  # posle izmene Prisma šeme
 npm run build
 npm run test:smoke
 npm run test:seed
+npm run test:openapi
 ```
 
 Smoke provera koristi zasebnu privremenu bazu i prethodno izgrađenu aplikaciju.
