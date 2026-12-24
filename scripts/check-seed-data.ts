@@ -8,12 +8,11 @@ import {
   readSeedTeachers,
   seedCsv,
   suggestedTeachingRole,
+  teachersById,
 } from "../lib/seed-data.ts";
 
 const teachers = readSeedTeachers();
-const staff = new Map(
-  teachers.map((teacher) => [teacher.id_nastavnika, teacher]),
-);
+const staff = teachersById(teachers);
 const students = readSeedCsv("studenti.csv", [
   "broj_indeksa",
   "ime",
@@ -63,6 +62,7 @@ const assignmentsForReview = assignments.map((assignment) => {
   const suggestion = teacher ? suggestedTeachingRole(teacher.zvanje) : "";
   return {
     ...assignment,
+    id_nastavnika: teacher?.id_nastavnika ?? assignment.id_nastavnika,
     ime: teacher?.ime ?? "",
     prezime: teacher?.prezime ?? "",
     zvanje: teacher?.zvanje ?? "",

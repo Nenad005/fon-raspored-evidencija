@@ -9,7 +9,7 @@ Radni paket sa zvaničnim nastavnim planovima i 29 potpuno izvezenih Outlook nas
 | `katedre.csv` | 19 | `sifra_katedre`, naziv |
 | `predmeti.csv` | 54 | `sifra_predmeta`, naziv, katedra, nedeljni fond P/V, naziv u rasporedu, izvori |
 | `studenti.csv` | 4.888 | `broj_indeksa`, ime, prezime, godina studija, smer, modul, email |
-| `nastavnici.csv` | 140 | `id_nastavnika`, ime, prezime, katedra, službeni email, zvanje |
+| `nastavnici.csv` | 140 | `id_nastavnika`, `prethodni_id`, ime, prezime, katedra, službeni email, zvanje |
 | `upisani_predmeti.csv` | 33.032 | Student, predmet, školska godina, grupa, tip nastave |
 | `moderatori.csv` | 286 | Nastavnik, predmet, školska godina, predlog dodele |
 | `kalendar.csv` | 730 | Datumi, naziv, kategorija, nastava, nadoknade |
@@ -17,6 +17,8 @@ Radni paket sa zvaničnim nastavnim planovima i 29 potpuno izvezenih Outlook nas
 | `nastavni_plan.csv` | 276 | Program, modul, godina, semestar, izborni/obavezni, fond, ESPB |
 
 Uvezi katedre, predmete, studente i nastavnike pre upisanih predmeta i moderatora. Broj indeksa je tekst. Veza student–predmet je jedinstvena po školskoj godini, kao i dodela nastavnik–predmet. Šifre sa prefiksom `MVP-` stabilni su interni identifikatori. Provereni su svi strani ključevi koji imaju vrednost.
+
+U `nastavnici.csv` i `moderatori.csv` koristi isti `id_nastavnika` za prijavu i dodele. Za novog nastavnika upiši ime i prezime malim latiničnim slovima bez dijakritika, razmaka i crtica (`đ` → `dj`) i prvi slobodan broj od 1. Već dodeljene brojeve sačuvaj i kada se promeni redosled redova. Kolona `prethodni_id` služi za povezivanje postojećih naloga i ranijih izveštaja sa novim ID-evima. Za nove naloge ostavi je praznu.
 
 Katalog pokriva 42 predmeta prve i druge godine ISiT/MiO i 12 dodatnih predmeta iz Outlook grupa. Za više godine uključeni su i planovi za predmete koji imaju Outlook grupe. Kada se fond razlikuje po modulu, tačna vrednost je u `nastavni_plan.csv`. `fond_V` obuhvata vežbe i praktičnu nastavu, a `fond_prakticne` čuva broj praktičnih časova posebno.
 

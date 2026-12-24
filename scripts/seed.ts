@@ -271,15 +271,42 @@ for (const [username, first, last, role, group] of demoAccounts) {
           `Nastavnik ${teacher.id_nastavnika}: nepoznata katedra ${teacher.sifra_katedre}.`,
         );
       }
-      const user = get<{ role: string }>(
-        "SELECT role FROM users WHERE username = ?",
+      // Rename in place: teaching assignments, QR codes and edits reference users.id.
+      const matches = all<{
+        id: number;
+        username: string;
+        role: string;
+        first_name: string;
+        last_name: string;
+      }>(
+        `SELECT id, username, role, first_name, last_name FROM users
+         WHERE username IN (?, ?)`,
         teacher.id_nastavnika,
+        teacher.prethodni_id || null,
       );
-      if (user && user.role !== "moderator")
+      const user = matches[0];
+      if (matches.length > 1)
         throw new Error(
-          `ID ${teacher.id_nastavnika} već pripada nalogu druge uloge.`,
+          `Postoje i stari i novi nalog za ${teacher.id_nastavnika}. Proveri pre uvoza.`,
         );
-      if (user) continue;
+      if (user) {
+        if (
+          user.role !== "moderator" ||
+          user.username.toLowerCase() === "moderator" ||
+          user.first_name !== teacher.ime ||
+          user.last_name !== teacher.prezime
+        )
+          throw new Error(
+            `ID ${teacher.id_nastavnika} ili prethodni ID već pripada drugom nalogu.`,
+          );
+        if (user.username !== teacher.id_nastavnika)
+          run(
+            "UPDATE users SET username = ? WHERE id = ?",
+            teacher.id_nastavnika,
+            user.id,
+          );
+        continue;
+      }
       run(
         `INSERT INTO users (username, first_name, last_name, email, role, department, credential, activated)
         VALUES (?, ?, ?, ?, 'moderator', ?, ?, 1)`,
@@ -334,7 +361,7 @@ for (const [username, first, last, role, group] of demoAccounts) {
     return { teachers: count, students: null, attendance: null };
   });
   console.log(
-    `Nastavnički nalozi iz CSV-a: ${teachers.length}; novokreirani: ${added.teachers}. Korisničko ime je id_nastavnika.`,
+    `Nastavnički nalozi iz CSV-a: ${teachers.length}; novokreirani: ${added.teachers}. Prijava: imeprezime1, imeprezime2…`,
   );
   console.log(
     `Predmetne dodele: ${assignments.length}; profesorske: ${assignments.filter((row) => row.profesor).length}; asistentske: ${assignments.filter((row) => !row.profesor).length}.`,

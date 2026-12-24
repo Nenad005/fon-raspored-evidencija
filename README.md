@@ -31,9 +31,17 @@ Stara globalna opcija `--nova-aktivacija` više nije podržana u seederu.
 
 ## Prošireni test podaci i jednostavne lozinke
 
-Izričiti demo režim koristi privatni `data/nastavnici.csv` i uvozi sve nastavničke
-naloge. Njihovo stabilno korisničko ime je `id_nastavnika` iz CSV-a.
-Uvozi i dodele iz `moderatori.csv`, za tačno navedeni predmet i školsku godinu.
+Obe komande (`db:classes` i `db:seed`) uvoze nastavnike iz `data/nastavnici.csv`.
+Za prijavu se koristi `id_nastavnika`: ime i prezime malim latiničnim slovima
+bez razmaka i crtica, pa redni broj od 1. Slova `č` i `ć` postaju `c`, `đ`
+postaje `dj`, `š` postaje `s`, a `ž` postaje `z`. Na primer, dva nastavnika
+po imenu Đorđe Čolić dobijaju `djordjecolic1` i `djordjecolic2`.
+
+Pri prvom uvozu u postojeću bazu `prethodni_id` povezuje stari nalog sa novim
+korisničkim imenom. Interni broj naloga i njegova istorija ostaju isti.
+Za prelazak na nova imena uz očuvanje lozinki i sesija koristi `npm run db:classes`.
+
+Obe komande uvoze dodele iz `moderatori.csv` za navedeni predmet i školsku godinu.
 Predlog ovlašćenja odgovara izveštaju: docent/vanredni/redovni profesor dobija
 `profesor = true`; asistenti i saradnici dobijaju `false`. Kada predlog nije
 moguće odrediti, koristi se **asistent**. To je početna demo dodela po predmetu,
@@ -60,7 +68,7 @@ Ovaj režim aktivira **sve postojeće naloge** i postavlja lozinke:
 | Nalozi | Korisničko ime | Lozinka |
 | --- | --- | --- |
 | Administrator | `admin` | `admin` |
-| Zaposleni, uključujući demo moderatora | ID nastavnika iz CSV-a; demo: `moderator` | `moderator` |
+| Zaposleni, uključujući demo moderatora | `id_nastavnika` (npr. `djordjecolic1`); demo: `moderator` | `moderator` |
 | Studenti koji već postoje u bazi | Broj indeksa; demo: `student` | `student` |
 
 Lozinke se čuvaju kao bcrypt hash, ne kao običan tekst. Svako ponavljanje
@@ -105,7 +113,7 @@ ručnu potvrdu, ne odobrena dodela. Putanje se mogu promeniti sa
 Ponovna aktivacija jednog naloga:
 
 ```sh
-APP_DB=var/test.sqlite npm run db:reactivate -- MVP-N-ID_NASTAVNIKA
+APP_DB=var/test.sqlite npm run db:reactivate -- imeprezime1
 APP_DB=var/test.sqlite npm run db:reactivate -- 2024/0174
 ```
 

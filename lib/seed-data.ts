@@ -24,12 +24,28 @@ export function readSeedCsv(
 
 const teacher = z.object({
   id_nastavnika: z.string().trim().min(1).max(80),
+  prethodni_id: z.string().trim().max(80).optional(),
   ime: z.string().trim().min(1),
   prezime: z.string().trim().min(1),
   sifra_katedre: z.string().trim(),
   email: z.union([z.email().max(150), z.literal("")]),
   zvanje: z.string().trim(),
 });
+
+const latinLetters =
+  "a b v g d dj e z z i j k l lj m n nj o p r s t c u f h c c dz s".split(" ");
+const cyrillicToLatin = new Map(
+  [..."абвгдђежзијклљмнњопрстћуфхцчџш"].map((letter, i) => [letter, latinLetters[i]]),
+);
+
+function teacherBase({ ime, prezime }: z.infer<typeof teacher>) {
+  return (ime + prezime)
+    .toLowerCase()
+    .replace(/\p{Script=Cyrillic}/gu, (letter) => cyrillicToLatin.get(letter) ?? "")
+    .replaceAll("đ", "dj")
+    .normalize("NFD")
+    .replace(/[^a-z]/g, "");
+}
 
 export function readSeedTeachers(directory = seedDataDirectory()) {
   const rows = readSeedCsv(
@@ -46,14 +62,48 @@ export function readSeedTeachers(directory = seedDataDirectory()) {
   });
   const ids = new Set<string>();
   for (const row of rows) {
-    const id = row.id_nastavnika.toLocaleLowerCase("en");
-    if (ids.has(id))
-      throw new Error(
-        `nastavnici.csv: ponovljen ID nastavnika ${row.id_nastavnika}.`,
-      );
-    ids.add(id);
+    for (const id of [row.id_nastavnika, row.prethodni_id]) {
+      if (!id) continue;
+      if (ids.has(id.toLowerCase()))
+        throw new Error(`nastavnici.csv: ponovljen ID nastavnika ${id}.`);
+      ids.add(id.toLowerCase());
+    }
+  }
+  // Reserve existing numbers first. Older exports are ordered by source ID
+  // so reordering the CSV cannot swap two teachers with the same name.
+  const next = new Map<string, number>();
+  for (const row of [...rows].sort((a, b) =>
+    a.id_nastavnika.localeCompare(b.id_nastavnika, "en"),
+  )) {
+    const base = teacherBase(row);
+    if (!base) throw new Error("nastavnici.csv: nedostaje ime za prijavu.");
+    if (
+      row.id_nastavnika.startsWith(base) &&
+      /^[1-9]\d*$/.test(row.id_nastavnika.slice(base.length))
+    )
+      continue;
+    if (row.prethodni_id)
+      throw new Error(`nastavnici.csv: neispravan ID ${row.id_nastavnika}.`);
+    let number = next.get(base) ?? 1;
+    while (ids.has(base + number)) number++;
+    const username = base + number;
+    if (username.length > 80)
+      throw new Error("nastavnici.csv: korisničko ime je duže od 80 znakova.");
+    row.prethodni_id = row.id_nastavnika;
+    row.id_nastavnika = username;
+    ids.add(username);
+    next.set(base, number + 1);
   }
   return rows;
+}
+
+export function teachersById(teachers: ReturnType<typeof readSeedTeachers>) {
+  const staff = new Map<string, (typeof teachers)[number]>();
+  for (const row of teachers) {
+    staff.set(row.id_nastavnika, row);
+    if (row.prethodni_id) staff.set(row.prethodni_id, row);
+  }
+  return staff;
 }
 
 export function suggestedTeachingRole(title: string) {
@@ -68,9 +118,7 @@ export function readSeedAssignments(
   teachers: ReturnType<typeof readSeedTeachers>,
   directory = seedDataDirectory(),
 ) {
-  const staff = new Map(
-    teachers.map((teacher) => [teacher.id_nastavnika, teacher]),
-  );
+  const staff = teachersById(teachers);
   const subjects = new Map(
     readSeedCsv(
       "predmeti.csv",

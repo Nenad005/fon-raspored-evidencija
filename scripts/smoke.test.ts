@@ -2025,7 +2025,7 @@ TEST-STAFF,Test,Nastavnik,MVP-K15,test-staff@example.com,Redovni profesor
       );
       const testStaff = await api("/auth/login", {
         method: "POST",
-        data: { username: "TEST-STAFF", password: "moderator" },
+        data: { username: "testnastavnik1", password: "moderator" },
       });
       assert.equal(testStaff.status, 200);
       assert.equal(
@@ -2039,10 +2039,10 @@ TEST-STAFF,Test,Nastavnik,MVP-K15,test-staff@example.com,Redovni profesor
       assert.equal((await api("/me", { cookie: admin })).status, 401);
       const reactivation = execFileSync(
         process.execPath,
-        ["scripts/reactivate-user.ts", "TEST-STAFF"],
+        ["scripts/reactivate-user.ts", "testnastavnik1"],
         { env, encoding: "utf8" },
       );
-      const activationCode = /^TEST-STAFF: (\S+)$/m.exec(reactivation)?.[1];
+      const activationCode = /^testnastavnik1: (\S+)$/m.exec(reactivation)?.[1];
       assert(activationCode);
       assert.equal(
         (await api("/me", { cookie: testStaff.cookie })).status,
@@ -2056,7 +2056,7 @@ TEST-STAFF,Test,Nastavnik,MVP-K15,test-staff@example.com,Redovni profesor
         (
           await api("/auth/login", {
             method: "POST",
-            data: { username: "TEST-STAFF", password: "moderator" },
+            data: { username: "testnastavnik1", password: "moderator" },
           })
         ).status,
         401,
@@ -2065,7 +2065,7 @@ TEST-STAFF,Test,Nastavnik,MVP-K15,test-staff@example.com,Redovni profesor
         (
           await api("/auth/login", {
             method: "POST",
-            data: { username: "TEST-STAFF", password: activationCode },
+            data: { username: "testnastavnik1", password: activationCode },
           })
         ).status,
         403,
@@ -2075,7 +2075,7 @@ TEST-STAFF,Test,Nastavnik,MVP-K15,test-staff@example.com,Redovni profesor
           await api("/auth/register", {
             method: "POST",
             data: {
-              username: "TEST-STAFF",
+              username: "testnastavnik1",
               password: activationCode,
               newPassword: "moderator",
             },
@@ -2088,7 +2088,7 @@ TEST-STAFF,Test,Nastavnik,MVP-K15,test-staff@example.com,Redovni profesor
           await api("/auth/register", {
             method: "POST",
             data: {
-              username: "TEST-STAFF",
+              username: "testnastavnik1",
               password: activationCode,
               newPassword: "staff-test-password",
             },

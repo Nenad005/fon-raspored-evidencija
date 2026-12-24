@@ -13,6 +13,40 @@ import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { compareSync } from "bcryptjs";
 import { parse } from "csv-parse/sync";
+import { readSeedTeachers } from "../lib/seed-data.ts";
+
+test("nastavnički ID se normalizuje, zadržava broj i razlikuje imenjake", () => {
+  const directory = mkdtempSync(join(tmpdir(), "fon-teacher-ids-"));
+  const rows = [
+    "MVP-N-B,,Đorđe,Čolić,,b@example.com,",
+    "MVP-N-A,,Đorđe,Čolić,,a@example.com,",
+    "djordjecolic1,MVP-N-C,Ђорђе,Чолић,,c@example.com,",
+    "MVP-N-D,,Ana Marija,Šarić-Živković,,,",
+  ];
+  const load = (entries: string[]) => {
+    writeFileSync(
+      join(directory, "nastavnici.csv"),
+      "id_nastavnika,prethodni_id,ime,prezime,sifra_katedre,email,zvanje\n" +
+        entries.join("\n"),
+    );
+    return Object.fromEntries(
+      readSeedTeachers(directory).map((t) => [t.prethodni_id, t.id_nastavnika]),
+    );
+  };
+  try {
+    const expected = {
+      "MVP-N-C": "djordjecolic1",
+      "MVP-N-A": "djordjecolic2",
+      "MVP-N-B": "djordjecolic3",
+      "MVP-N-D": "anamarijasariczivkovic1",
+    };
+    assert.deepEqual(load(rows), expected);
+    assert.deepEqual(load([...rows].reverse()), expected);
+    assert.throws(() => load([...rows, rows[0]]), /ponovljen ID/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test(
   "demo seed, predmetne uloge, podrazumevani asistent i aktivacija jednog naloga",
@@ -23,10 +57,10 @@ test(
     mkdirSync(data);
     writeFileSync(
       join(data, "nastavnici.csv"),
-      `id_nastavnika,ime,prezime,sifra_katedre,email,zvanje
-TEST-PROF,Test,Profesor,MVP-K15,profesor@example.com,Redovni profesor
-TEST-ASST,Test,Asistent,,asistent@example.com,Asistent
-TEST-UNKNOWN,Test,Nepoznat,,,
+      `id_nastavnika,prethodni_id,ime,prezime,sifra_katedre,email,zvanje
+testprofesor1,TEST-PROF,Test,Profesor,MVP-K15,profesor@example.com,Redovni profesor
+testasistent1,TEST-ASST,Test,Asistent,,asistent@example.com,Asistent
+TEST-UNKNOWN,,Test,Nepoznat,,,
 `,
     );
     writeFileSync(
@@ -50,7 +84,7 @@ TEST-UNKNOWN,Test,Nepoznat,,,
     writeFileSync(
       join(data, "moderatori.csv"),
       `id_nastavnika,sifra_predmeta,skolska_godina,status
-TEST-PROF,TEST-COURSE,2026/27,predlog za potvrdu
+testprofesor1,TEST-COURSE,2026/27,predlog za potvrdu
 TEST-ASST,TEST-COURSE,2026/27,predlog za potvrdu
 TEST-UNKNOWN,TEST-COURSE,2026/27,predlog za potvrdu
 `,
@@ -146,12 +180,12 @@ TEST-UNKNOWN,TEST-COURSE,2026/27,predlog za potvrdu
       }
       const professor = db
         .prepare(
-          "SELECT id, role, department, email FROM users WHERE username = 'TEST-PROF'",
+          "SELECT id, role, department, email FROM users WHERE username = 'testprofesor1'",
         )
         .get()!;
       const assistant = db
         .prepare(
-          "SELECT id, department FROM users WHERE username = 'TEST-ASST'",
+          "SELECT id, department FROM users WHERE username = 'testasistent1'",
         )
         .get()!;
       assert.equal(professor.role, "moderator");
@@ -172,7 +206,7 @@ TEST-UNKNOWN,TEST-COURSE,2026/27,predlog za potvrdu
       assert.equal(
         db
           .prepare(
-            "SELECT profesor FROM moderators m JOIN users u ON u.id = m.user_id WHERE u.username = 'TEST-UNKNOWN'",
+            "SELECT profesor FROM moderators m JOIN users u ON u.id = m.user_id WHERE u.username = 'testnepoznat1'",
           )
           .get()?.profesor,
         0,
@@ -196,7 +230,21 @@ TEST-UNKNOWN,TEST-COURSE,2026/27,predlog za potvrdu
       const baseline = db
         .prepare("SELECT * FROM attendance ORDER BY class_id, student_id")
         .all();
+      // Recreate a pre-rename database and retain its identity, session and assignments.
+      db.prepare("UPDATE users SET username = 'TEST-PROF' WHERE id = ?").run(
+        professor.id!,
+      );
       run("scripts/seed.ts");
+      assert.equal(
+        db
+          .prepare("SELECT id FROM users WHERE username = 'testprofesor1'")
+          .get()?.id,
+        professor.id,
+      );
+      assert.equal(
+        db.prepare("SELECT 1 FROM users WHERE username = 'TEST-PROF'").get(),
+        undefined,
+      );
       assert.equal(
         db
           .prepare(
@@ -212,14 +260,14 @@ TEST-UNKNOWN,TEST-COURSE,2026/27,predlog za potvrdu
         1,
       );
       const before = db
-        .prepare("SELECT credential FROM users WHERE username = 'TEST-ASST'")
+        .prepare("SELECT credential FROM users WHERE username = 'testasistent1'")
         .get()?.credential;
-      const activationOutput = run("scripts/reactivate-user.ts", "TEST-PROF");
-      const code = /^TEST-PROF: (\S+)$/m.exec(activationOutput)?.[1];
+      const activationOutput = run("scripts/reactivate-user.ts", "testprofesor1");
+      const code = /^testprofesor1: (\S+)$/m.exec(activationOutput)?.[1];
       assert(code);
       const updated = db
         .prepare(
-          "SELECT credential, activated FROM users WHERE username = 'TEST-PROF'",
+          "SELECT credential, activated FROM users WHERE username = 'testprofesor1'",
         )
         .get()!;
       assert.equal(updated.activated, 0);
@@ -227,7 +275,7 @@ TEST-UNKNOWN,TEST-COURSE,2026/27,predlog za potvrdu
       assert(!compareSync("moderator", String(updated.credential)));
       assert.equal(
         db
-          .prepare("SELECT credential FROM users WHERE username = 'TEST-ASST'")
+          .prepare("SELECT credential FROM users WHERE username = 'testasistent1'")
           .get()?.credential,
         before,
       );
@@ -251,7 +299,7 @@ TEST-UNKNOWN,TEST-COURSE,2026/27,predlog za potvrdu
       assert.deepEqual(
         db
           .prepare(
-            "SELECT credential, activated FROM users WHERE username = 'TEST-PROF'",
+            "SELECT credential, activated FROM users WHERE username = 'testprofesor1'",
           )
           .get(),
         updated,
@@ -323,6 +371,10 @@ TEST-UNKNOWN,TEST-COURSE,2026/27,predlog za potvrdu
         { bom: true, columns: true },
       ) as Record<string, string>[];
       assert.equal(review[0].potvrda, "");
+      assert.deepEqual(
+        review.map((row) => row.id_nastavnika),
+        ["testprofesor1", "testasistent1", "testnepoznat1"],
+      );
       assert.equal(review[0].predlog_ovlascenja, "profesor");
       assert.equal(review[1].predlog_ovlascenja, "asistent");
       assert.equal(review[2].predlog_ovlascenja, "");
@@ -359,7 +411,7 @@ TEST-PROF,TEST-COURSE,2025/26,
       assert.equal(
         db
           .prepare(
-            "SELECT profesor FROM moderators m JOIN users u ON u.id = m.user_id WHERE u.username = 'TEST-UNKNOWN' AND m.academic_year = '2025/26'",
+            "SELECT profesor FROM moderators m JOIN users u ON u.id = m.user_id WHERE u.username = 'testnepoznat1' AND m.academic_year = '2025/26'",
           )
           .get()?.profesor,
         1,
@@ -367,7 +419,7 @@ TEST-PROF,TEST-COURSE,2025/26,
       assert.equal(
         db
           .prepare(
-            "SELECT profesor FROM moderators m JOIN users u ON u.id = m.user_id WHERE u.username = 'TEST-UNKNOWN' AND m.academic_year = '2026/27'",
+            "SELECT profesor FROM moderators m JOIN users u ON u.id = m.user_id WHERE u.username = 'testnepoznat1' AND m.academic_year = '2026/27'",
           )
           .get()?.profesor,
         0,
