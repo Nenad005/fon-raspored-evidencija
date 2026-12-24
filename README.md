@@ -261,8 +261,10 @@ Povratna putanja čuva se kroz prijavu i aktivaciju naloga. Staro dugme za
 samostalnu potvrdu prisustva bez QR koda je uklonjeno i API zahteva važeći token.
 
 Za skeniranje telefonom aplikacija mora biti dostupna preko LAN adrese ili
-domena, ne preko `localhost` adrese računara. Iza proxy-ja postavi
-`APP_PUBLIC_ORIGIN` na dostupnu adresu: ona se koristi za link u QR kodu.
+domena, ne preko `localhost` adrese računara. QR link koristi adresu iz
+trenutnog zahteva browsera, pa prikazani kod radi kada moderator otvori sajt
+preko adrese dostupne i telefonu. `APP_PUBLIC_ORIGIN` ostaje rezervna adresa
+za zahteve koji nemaju `Origin` zaglavlje.
 Sakrivanje prikaza ne poništava kod; novi kod ili kraj časa poništavaju prijavu.
 QR link se može proslediti drugom studentu, pa sam QR nije dokaz fizičkog
 prisustva u učionici.

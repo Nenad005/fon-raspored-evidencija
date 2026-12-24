@@ -220,7 +220,10 @@ test(
   { timeout: 60_000 },
   async () => {
     const directory = mkdtempSync(join(tmpdir(), "fon-smoke-"));
-    const env = { ...process.env, APP_DB: join(directory, "test.sqlite") };
+    const env: NodeJS.ProcessEnv & { APP_DB: string } = {
+      ...process.env,
+      APP_DB: join(directory, "test.sqlite"),
+    };
     const portProbe = createServer().listen(0, "127.0.0.1");
     await once(portProbe, "listening");
     const address = portProbe.address();
@@ -229,6 +232,10 @@ test(
     await new Promise<void>((resolve) => portProbe.close(() => resolve()));
     const base = `http://127.0.0.1:${port}`;
     const browserOrigin = process.env.APP_PUBLIC_ORIGIN || base;
+    env.APP_ALLOWED_ORIGINS = [
+      process.env.APP_ALLOWED_ORIGINS,
+      base,
+    ].filter(Boolean).join(",");
     execFileSync(process.execPath, ["scripts/seed.ts"], {
       env,
       encoding: "utf8",
@@ -627,9 +634,14 @@ test(
         (await api(qrUrl, { method: "POST", cookie: student })).status,
         403,
       );
-      const qr = await api(qrUrl, { method: "POST", cookie: moderator });
+      const qr = await api(qrUrl, {
+        method: "POST",
+        cookie: moderator,
+        origin: base,
+      });
       assert.equal(qr.status, 200);
       assert(qr.value.image.startsWith("data:image/png;base64,"));
+      assert.equal(new URL(qr.value.url).origin, base);
       const token = new URL(qr.value.url).pathname.split("/").at(-1)!;
       assert.equal(token.length, 43);
       assert.equal(

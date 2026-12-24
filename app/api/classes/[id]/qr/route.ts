@@ -28,7 +28,9 @@ export const POST = api(async (request, context: IdContext) => {
     return Number(session.end_at);
   });
   const origin =
-    process.env.APP_PUBLIC_ORIGIN?.trim() || request.nextUrl.origin;
+    request.headers.get("origin") ||
+    process.env.APP_PUBLIC_ORIGIN?.trim() ||
+    request.nextUrl.origin;
   const url = new URL(`/prisustvo/${id}/${token}`, origin).href;
   const image = await QRCode.toDataURL(url, {
     width: 480,
